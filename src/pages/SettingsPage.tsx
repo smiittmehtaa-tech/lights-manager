@@ -1,4 +1,4 @@
-import { Building2, MapPin, Pencil, Percent, Plus, Scale, Store, Warehouse } from 'lucide-react'
+import { Building2, Eye, MapPin, Pencil, Percent, Plus, Store, Warehouse } from 'lucide-react'
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { useToast } from '../components/Toast'
 import {
@@ -16,20 +16,57 @@ import {
   Select,
   Spinner,
   Toggle,
+  cx,
 } from '../components/ui'
 import { useAuth, type AppSettings } from '../lib/auth'
 import { supabase } from '../lib/supabase'
 
-type Kind = 'godown' | 'shop' | 'state' | 'other'
-interface Location {
-  id: string
-  name: string
-  kind: Kind
-  city: string | null
-  state: string | null
-  active: boolean
+import { kindLabel, type Location, type LocationKind as Kind } from '../lib/data'
+
+interface RolePerms {
+  role: 'admin' | 'staff'
+  see_landing: boolean
+  see_wholesale: boolean
+  see_rmb: boolean
+  see_vendor: boolean
+  see_profit: boolean
+  see_selling_prices: boolean
+  see_stock: boolean
+  can_transfer: boolean
 }
-const kindLabel: Record<Kind, string> = { godown: 'Godown', shop: 'Shop', state: 'Other state', other: 'Other' }
+const PERM_ROWS: { key: Exclude<keyof RolePerms, 'role'>; label: string; text: string }[] = [
+  { key: 'see_stock', label: 'Stock & where goods are', text: 'Stock screen and stock on Check price' },
+  { key: 'see_selling_prices', label: 'Quote & final prices', text: 'Shop selling prices on Check price' },
+  { key: 'see_wholesale', label: 'Wholesale price', text: '' },
+  { key: 'see_landing', label: 'Landing price', text: '' },
+  { key: 'see_rmb', label: 'RMB price', text: 'Vendor price in China' },
+  { key: 'see_vendor', label: 'Vendor names', text: '' },
+  { key: 'see_profit', label: 'Profit & reports', text: '' },
+  { key: 'can_transfer', label: 'Move goods', text: 'Between shops and godowns' },
+]
+
+function Slider({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
+  return (
+    <div>
+      <div className="mb-1.5 flex items-center justify-between text-sm">
+        <span className="text-zinc-300">{label}</span>
+        <span className="flex items-center gap-1">
+          +
+          <input
+            type="number"
+            inputMode="decimal"
+            min={0}
+            value={value}
+            onChange={(e) => onChange(Math.max(0, Number(e.target.value) || 0))}
+            className="h-8 w-16 rounded-lg border-0 bg-black/30 px-2 text-right tabular text-white ring-1 ring-white/10 outline-none focus:ring-2 focus:ring-brand-500"
+          />
+          %
+        </span>
+      </div>
+      <input type="range" min={0} max={200} step={1} value={value} onChange={(e) => onChange(Number(e.target.value))} className="w-full accent-[#ed1c24]" />
+    </div>
+  )
+}
 const kindIcon: Record<Kind, ReactNode> = {
   godown: <Warehouse className="h-4 w-4" />,
   shop: <Store className="h-4 w-4" />,
@@ -41,10 +78,10 @@ function Section({ icon, title, text, children }: { icon: ReactNode; title: stri
   return (
     <Card className="p-5 sm:p-6">
       <div className="mb-5 flex items-start gap-3">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600">{icon}</span>
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-500/15 text-brand-400">{icon}</span>
         <div>
           <h2 className="font-semibold">{title}</h2>
-          <p className="text-sm text-zinc-500">{text}</p>
+          <p className="text-sm text-zinc-400">{text}</p>
         </div>
       </div>
       {children}
@@ -68,6 +105,9 @@ function LocationModal({
   const [city, setCity] = useState('')
   const [state, setState] = useState('')
   const [active, setActive] = useState(true)
+  const [basis, setBasis] = useState<'landing' | 'wholesale'>('landing')
+  const [quote, setQuote] = useState(60)
+  const [final, setFinal] = useState(40)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -78,6 +118,9 @@ function LocationModal({
     setCity(location?.city ?? 'Mumbai')
     setState(location?.state ?? 'Maharashtra')
     setActive(location?.active ?? true)
+    setBasis(location?.profit_basis ?? 'landing')
+    setQuote(Number(location?.quote_markup_pct ?? 60))
+    setFinal(Number(location?.final_markup_pct ?? 40))
     setError(null)
   }, [open, location])
 
@@ -85,7 +128,10 @@ function LocationModal({
     e.preventDefault()
     if (!name.trim()) return setError('Please enter a name.')
     setBusy(true)
-    const row = { name: name.trim(), kind, city: city.trim() || null, state: state.trim() || null, active }
+    const row = {
+      name: name.trim(), kind, city: city.trim() || null, state: state.trim() || null, active,
+      profit_basis: basis, quote_markup_pct: quote, final_markup_pct: final,
+    }
     const { error } = location
       ? await supabase!.from('locations').update(row).eq('id', location.id)
       : await supabase!.from('locations').insert(row)
@@ -121,6 +167,25 @@ function LocationModal({
           <Field label="City"><Input value={city} onChange={(e) => setCity(e.target.value)} /></Field>
           <Field label="State"><Input value={state} onChange={(e) => setState(e.target.value)} /></Field>
         </div>
+        <div className="space-y-4 rounded-2xl bg-white/[0.03] p-4 ring-1 ring-white/[0.06]">
+          <Field label="Profit of this place is worked out on">
+            <Segmented
+              value={basis}
+              onChange={setBasis}
+              options={[
+                { value: 'landing', label: 'Landing price' },
+                { value: 'wholesale', label: 'Wholesale price' },
+              ]}
+            />
+          </Field>
+          <Slider label={`Quote price = ${basis}`} value={quote} onChange={setQuote} />
+          <Slider label={`Final price = ${basis}`} value={final} onChange={setFinal} />
+          <p className="text-sm text-zinc-400">
+            Example: {basis} ₹1,000 → quote <b className="text-zinc-200">₹{Math.round(1000 * (1 + quote / 100)).toLocaleString('en-IN')}</b>, final{' '}
+            <b className="text-zinc-200">₹{Math.round(1000 * (1 + final / 100)).toLocaleString('en-IN')}</b>
+          </p>
+          {final > quote && <p className="text-sm text-amber-300">Final price is higher than quote price — is that right?</p>}
+        </div>
         <Toggle checked={active} onChange={setActive} label="In use" description="Switched-off locations are hidden when entering sales." />
         {error && <Alert>{error}</Alert>}
       </form>
@@ -129,7 +194,7 @@ function LocationModal({
 }
 
 export default function SettingsPage() {
-  const { settings, reloadSettings, profile } = useAuth()
+  const { settings, reloadSettings, perms } = useAuth()
   const toast = useToast()
   const [form, setForm] = useState<AppSettings | null>(null)
   const [saving, setSaving] = useState(false)
@@ -142,22 +207,21 @@ export default function SettingsPage() {
   }, [settings])
 
   const loadLocations = useCallback(async () => {
-    const { data } = await supabase!.from('locations').select('*').order('kind').order('name')
+    const { data } = await supabase!.from('locations').select('*').order('sort_order').order('name')
     setLocations((data as Location[]) ?? [])
   }, [])
   useEffect(() => {
     loadLocations()
   }, [loadLocations])
 
-  if (profile?.role !== 'owner') return null
+  if (!perms.manage) return null
 
   const dirty =
     !!form &&
     !!settings &&
     (form.business_name !== settings.business_name ||
       form.gst_enabled !== settings.gst_enabled ||
-      Number(form.gst_rate) !== Number(settings.gst_rate) ||
-      form.default_profit_basis !== settings.default_profit_basis)
+      Number(form.gst_rate) !== Number(settings.gst_rate))
 
   async function save() {
     if (!form) return
@@ -171,7 +235,6 @@ export default function SettingsPage() {
         business_name: form.business_name.trim(),
         gst_enabled: form.gst_enabled,
         gst_rate: rate,
-        default_profit_basis: form.default_profit_basis,
       })
       .eq('id', 1)
     setSaving(false)
@@ -184,7 +247,7 @@ export default function SettingsPage() {
     <div className="animate-fade-up">
       <PageHeader
         title="Settings"
-        subtitle="Only you (the owner) can see and change these."
+        subtitle="Only owners can see and change these."
         actions={
           <Button onClick={save} loading={saving} disabled={!dirty}>
             Save changes
@@ -200,17 +263,6 @@ export default function SettingsPage() {
             <Field label="Business name">
               <Input value={form.business_name} onChange={(e) => setForm({ ...form, business_name: e.target.value })} />
             </Field>
-          </Section>
-
-          <Section icon={<Scale className="h-5 w-5" />} title="Profit is worked out on" text="Reports open with this. You can switch on any report.">
-            <Segmented
-              value={form.default_profit_basis}
-              onChange={(v) => setForm({ ...form, default_profit_basis: v })}
-              options={[
-                { value: 'wholesale', label: 'Wholesale price' },
-                { value: 'landing', label: 'Landing cost' },
-              ]}
-            />
           </Section>
 
           <Section icon={<Percent className="h-5 w-5" />} title="GST" text="Off by default. Turn on if selling prices include GST.">
@@ -239,14 +291,14 @@ export default function SettingsPage() {
           </Section>
 
           <Card className="lg:col-span-2">
-            <div className="flex items-center justify-between gap-3 border-b border-zinc-100 p-5 sm:px-6">
+            <div className="flex items-center justify-between gap-3 border-b border-white/[0.06] p-5 sm:px-6">
               <div className="flex items-start gap-3">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-500/15 text-brand-400">
                   <Store className="h-5 w-5" />
                 </span>
                 <div>
                   <h2 className="font-semibold">Shops &amp; locations</h2>
-                  <p className="text-sm text-zinc-500">Godown, Mumbai shops and other states.</p>
+                  <p className="text-sm text-zinc-400">Profit base and selling prices for each shop and godown.</p>
                 </div>
               </div>
               <Button size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => { setEditingLoc(null); setLocOpen(true) }}>
@@ -258,17 +310,20 @@ export default function SettingsPage() {
             ) : locations.length === 0 ? (
               <EmptyState icon={<Store className="h-6 w-6" />} title="No locations yet" />
             ) : (
-              <ul className="divide-y divide-zinc-100">
+              <ul className="divide-y divide-white/[0.06]">
                 {locations.map((l) => (
                   <li key={l.id} className="flex items-center gap-3 px-5 py-3 sm:px-6">
-                    <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-zinc-100 text-zinc-600">{kindIcon[l.kind]}</span>
+                    <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/[0.07] text-zinc-300">{kindIcon[l.kind]}</span>
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-medium">{l.name}</p>
-                      <p className="text-xs text-zinc-500">
+                      <p className="text-xs text-zinc-400">
                         {kindLabel[l.kind]}
                         {l.city ? ` · ${l.city}` : ''}
-                        {l.state ? `, ${l.state}` : ''}
                       </p>
+                    </div>
+                    <div className="hidden text-right text-xs sm:block">
+                      <p className="text-zinc-300">Profit on {l.profit_basis}</p>
+                      <p className="text-zinc-500">quote +{Number(l.quote_markup_pct)}% · final +{Number(l.final_markup_pct)}%</p>
                     </div>
                     {!l.active && <Badge>Off</Badge>}
                     <IconButton label="Edit" onClick={() => { setEditingLoc(l); setLocOpen(true) }}>
@@ -279,6 +334,7 @@ export default function SettingsPage() {
               </ul>
             )}
           </Card>
+          <PermsCard />
         </div>
       )}
 
@@ -293,5 +349,76 @@ export default function SettingsPage() {
         }}
       />
     </div>
+  )
+}
+
+function PermsCard() {
+  const toast = useToast()
+  const [rows, setRows] = useState<RolePerms[] | null>(null)
+  useEffect(() => {
+    supabase!
+      .from('role_permissions')
+      .select('*')
+      .then(({ data }) => setRows(((data as RolePerms[]) ?? []).sort((a) => (a.role === 'admin' ? -1 : 1))))
+  }, [])
+  async function flip(role: 'admin' | 'staff', key: Exclude<keyof RolePerms, 'role'>, v: boolean) {
+    setRows((rs) => rs!.map((r) => (r.role === role ? { ...r, [key]: v } : r)))
+    const { error } = await supabase!.from('role_permissions').update({ [key]: v }).eq('role', role)
+    if (error) {
+      toast.error(error.message)
+      setRows((rs) => rs!.map((r) => (r.role === role ? { ...r, [key]: !v } : r)))
+    }
+  }
+  return (
+    <Card className="lg:col-span-2">
+      <div className="flex items-start gap-3 border-b border-white/[0.06] p-5 sm:px-6">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-500/15 text-brand-400">
+          <Eye className="h-5 w-5" />
+        </span>
+        <div>
+          <h2 className="font-semibold">Who can see what</h2>
+          <p className="text-sm text-zinc-400">Owners always see everything. Changes apply at once — the database enforces them.</p>
+        </div>
+      </div>
+      {!rows ? (
+        <div className="flex justify-center py-10"><Spinner /></div>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="min-w-full text-[15px]">
+            <thead>
+              <tr className="text-left text-xs uppercase tracking-wide text-zinc-500">
+                <th className="px-5 py-3 font-medium sm:px-6" />
+                {rows.map((r) => (
+                  <th key={r.role} className="w-24 px-3 py-3 text-center font-medium">{r.role === 'admin' ? 'Admin' : 'Staff'}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-white/[0.05]">
+              {PERM_ROWS.map((p) => (
+                <tr key={p.key}>
+                  <td className="px-5 py-3 sm:px-6">
+                    <p className="font-medium">{p.label}</p>
+                    {p.text && <p className="text-xs text-zinc-500">{p.text}</p>}
+                  </td>
+                  {rows.map((r) => (
+                    <td key={r.role} className="px-3 py-3 text-center">
+                      <button
+                        role="switch"
+                        aria-checked={r[p.key]}
+                        aria-label={`${r.role} ${p.label}`}
+                        onClick={() => flip(r.role, p.key, !r[p.key])}
+                        className={cx('relative inline-flex h-7 w-12 items-center rounded-full transition-colors', r[p.key] ? 'bg-brand-500' : 'bg-white/15')}
+                      >
+                        <span className={cx('inline-block h-5 w-5 rounded-full bg-white shadow transition-transform', r[p.key] ? 'translate-x-6' : 'translate-x-1')} />
+                      </button>
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Card>
   )
 }

@@ -15,7 +15,7 @@ export function Avatar({ name, className }: { name: string; className?: string }
   return (
     <span
       className={cx(
-        'inline-flex shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand-500 to-brand-700 font-semibold text-white',
+        'inline-flex shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand-500 to-brand-800 font-semibold text-white',
         className ?? 'h-9 w-9 text-sm',
       )}
     >
@@ -33,8 +33,8 @@ function SideLink({ item, onClick }: { item: NavItem; onClick?: () => void }) {
       onClick={onClick}
       className={({ isActive }) =>
         cx(
-          'group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors',
-          isActive ? 'bg-white/10 text-white' : 'text-zinc-400 hover:bg-white/5 hover:text-zinc-100',
+          'group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] font-medium transition-colors',
+          isActive ? 'bg-white/[0.08] text-white' : 'text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-100',
         )
       }
     >
@@ -46,7 +46,7 @@ function SideLink({ item, onClick }: { item: NavItem; onClick?: () => void }) {
               isActive ? 'opacity-100' : 'opacity-0',
             )}
           />
-          <Icon className={cx('h-[18px] w-[18px]', isActive ? 'text-brand-400' : '')} />
+          <Icon className={cx('h-5 w-5', isActive ? 'text-brand-400' : '')} />
           <span className="flex-1">{item.label}</span>
           {item.soon && (
             <span className="rounded-md bg-white/5 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-zinc-500">
@@ -60,15 +60,15 @@ function SideLink({ item, onClick }: { item: NavItem; onClick?: () => void }) {
 }
 
 function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
-  const { profile, settings, signOut } = useAuth()
+  const { profile, settings, perms, signOut } = useAuth()
   if (!profile) return null
-  const items = navFor(profile.role)
+  const items = navFor(perms)
   return (
-    <div className="flex h-full flex-col bg-ink">
+    <div className="flex h-full flex-col border-r border-white/[0.06] bg-[#111114]">
       <Link to="/" onClick={onNavigate} className="flex items-center gap-3 px-5 pt-6 pb-7">
-        <Logo className="h-11 w-11" />
+        <Logo className="h-12 w-12" />
         <span className="leading-tight">
-          <span className="block text-[15px] font-semibold tracking-tight text-white">
+          <span className="block text-base font-semibold tracking-tight text-white">
             {settings?.business_name ?? 'FL Lights'}
           </span>
           <span className="block text-xs text-zinc-500">Business Manager</span>
@@ -81,12 +81,14 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         ))}
       </nav>
 
-      <div className="m-3 rounded-2xl bg-white/5 p-3">
+      <div className="m-3 rounded-2xl bg-white/[0.04] p-3 ring-1 ring-white/[0.05]">
         <Link to="/account" onClick={onNavigate} className="flex items-center gap-3">
           <Avatar name={profile.full_name || profile.login || '?'} />
           <span className="min-w-0 flex-1 leading-tight">
             <span className="block truncate text-sm font-medium text-white">{profile.full_name || profile.login}</span>
-            <span className="block text-xs text-zinc-400">{roleLabel[profile.role]}</span>
+            <span className="block text-xs text-zinc-400">
+              {profile.is_main_owner ? 'Main owner' : roleLabel[profile.role]}
+            </span>
           </span>
         </Link>
         <button
@@ -101,19 +103,19 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
 }
 
 export default function Layout() {
-  const { profile } = useAuth()
+  const { profile, perms } = useAuth()
   const [drawer, setDrawer] = useState(false)
   const location = useLocation()
   useEffect(() => setDrawer(false), [location.pathname])
   if (!profile) return null
 
-  const items = navFor(profile.role)
+  const items = navFor(perms)
   const current = items.find((i) => (i.to === '/' ? location.pathname === '/' : location.pathname.startsWith(i.to)))
   const mobileItems = items.filter((i) => i.mobile)
 
   return (
     <div className="min-h-dvh lg:pl-64">
-      {/* Desktop sidebar */}
+      {/* PC: side menu */}
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 lg:block">
         <Sidebar />
       </aside>
@@ -121,7 +123,7 @@ export default function Layout() {
       {/* Phone: slide-in menu */}
       {drawer && (
         <div className="fixed inset-0 z-40 lg:hidden">
-          <div className="absolute inset-0 bg-zinc-950/60" onClick={() => setDrawer(false)} />
+          <div className="absolute inset-0 bg-black/70" onClick={() => setDrawer(false)} />
           <div className="animate-fade-up absolute inset-y-0 left-0 w-72 max-w-[85vw] shadow-2xl">
             <Sidebar onNavigate={() => setDrawer(false)} />
           </div>
@@ -129,11 +131,13 @@ export default function Layout() {
       )}
 
       {/* Phone: top bar */}
-      <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-zinc-200/70 bg-white/90 px-4 py-2.5 backdrop-blur lg:hidden">
-        <Logo className="h-9 w-9" />
-        <span className="flex-1 truncate font-semibold tracking-tight">{current?.label ?? 'FL Lights'}</span>
+      <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-white/[0.06] bg-[#0b0b0d]/90 px-4 py-2.5 backdrop-blur lg:hidden">
+        <Link to="/">
+          <Logo className="h-9 w-9" />
+        </Link>
+        <span className="flex-1 truncate text-lg font-semibold tracking-tight">{current?.label ?? 'FL Lights'}</span>
         <Link to="/account" aria-label="My account">
-          <Avatar name={profile.full_name || profile.login || '?'} className="h-8 w-8 text-xs" />
+          <Avatar name={profile.full_name || profile.login || '?'} className="h-9 w-9 text-xs" />
         </Link>
       </header>
 
@@ -142,7 +146,7 @@ export default function Layout() {
       </main>
 
       {/* Phone: bottom bar */}
-      <nav className="safe-bottom fixed inset-x-0 bottom-0 z-20 border-t border-zinc-200/70 bg-white/95 backdrop-blur lg:hidden">
+      <nav className="safe-bottom fixed inset-x-0 bottom-0 z-20 border-t border-white/[0.06] bg-[#111114]/95 backdrop-blur lg:hidden">
         <div className="mx-auto flex max-w-md">
           {mobileItems.map((i) => {
             const Icon = i.icon
@@ -153,32 +157,32 @@ export default function Layout() {
                 end={i.to === '/'}
                 className={({ isActive }) =>
                   cx(
-                    'flex flex-1 flex-col items-center gap-1 py-2.5 text-[11px] font-medium',
-                    isActive ? 'text-brand-600' : 'text-zinc-500',
+                    'flex flex-1 flex-col items-center gap-1 py-2.5 text-xs font-medium',
+                    isActive ? 'text-brand-400' : 'text-zinc-400',
                   )
                 }
               >
-                <Icon className="h-5 w-5" />
+                <Icon className="h-6 w-6" />
                 {i.label}
               </NavLink>
             )
           })}
-          {profile.role === 'staff' && (
+          {!perms.manage && (
             <NavLink
               to="/account"
               className={({ isActive }) =>
-                cx('flex flex-1 flex-col items-center gap-1 py-2.5 text-[11px] font-medium', isActive ? 'text-brand-600' : 'text-zinc-500')
+                cx('flex flex-1 flex-col items-center gap-1 py-2.5 text-xs font-medium', isActive ? 'text-brand-400' : 'text-zinc-400')
               }
             >
-              <UserRound className="h-5 w-5" />
+              <UserRound className="h-6 w-6" />
               Account
             </NavLink>
           )}
           <button
             onClick={() => setDrawer(true)}
-            className="flex flex-1 flex-col items-center gap-1 py-2.5 text-[11px] font-medium text-zinc-500"
+            className="flex flex-1 flex-col items-center gap-1 py-2.5 text-xs font-medium text-zinc-400"
           >
-            <Menu className="h-5 w-5" />
+            <Menu className="h-6 w-6" />
             Menu
           </button>
         </div>

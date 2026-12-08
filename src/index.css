@@ -1,7 +1,7 @@
 @import "tailwindcss";
 @import "@fontsource-variable/inter";
 
-/* FL Lights brand: red #ED1C24, grey #A7A8AA, black */
+/* FL Lights brand: red #ED1C24, grey #A7A8AA, black — dark mode */
 @theme {
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --color-brand-50: #fef2f2;
@@ -14,18 +14,22 @@
   --color-brand-700: #b01017;
   --color-brand-800: #8f1217;
   --color-brand-900: #771519;
-  --color-ink: #141416;
+  --color-ink: #0b0b0d;
   --color-silver: #a7a8aa;
 }
 
-html { -webkit-tap-highlight-color: transparent; }
-body { font-feature-settings: "cv11", "ss01"; }
-/* 16px inputs stop phones from zooming in */
-input, select, textarea { font-size: 16px; }
-@media (min-width: 640px) { input, select, textarea { font-size: 14px; } }
+/* Slightly bigger text everywhere — easier to read for everyone */
+html { font-size: 17px; color-scheme: dark; -webkit-tap-highlight-color: transparent; }
+body { font-feature-settings: "cv11", "ss01"; background: #0b0b0d; }
+input, select, textarea { font-size: 1rem; }
+select option { background: #18181b; color: #f4f4f5; }
 
 .tabular { font-variant-numeric: tabular-nums; }
 .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
+/* Hide number arrows */
+input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+input[type=number] { -moz-appearance: textfield; }
+input[type=range] { accent-color: #ed1c24; }
 
 @keyframes fade-up { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-.animate-fade-up { animation: fade-up .25s ease-out both; }
+.animate-fade-up { animation: fade-up .25s ease-out; }

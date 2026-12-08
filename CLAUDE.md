@@ -7,8 +7,11 @@ Business web app for **FL Lights**, a **chandelier & lights import business in I
 The owner is not a programmer: explain things simply, step by step, and
 tell them exactly what to click when they must do something themselves.
 
-**Status:** Feature 0 (setup) and Feature 1 (login, roles, users, settings, FL Lights design) built.
-Next: Feature 2 (vendors).
+**Status:** Built: setup, login/roles/users, dark FL Lights design, Home,
+Check price, Vendors, Excel import (any column layout), Shipments + Fill
+prices, Products + lots + photos, Stock per place + Move goods, Settings
+(per-place pricing, who-can-see-what). Needs migration 004 run.
+Next: Sales entry, then Profit reports (Excel + PDF), then Backup.
 
 ---
 
@@ -61,9 +64,18 @@ Next: Feature 2 (vendors).
     profit is worked out on the amount without GST.
 16. Sale dates cannot be in the future.
 
-### Users and roles
-17. Three levels: **Owner** (exactly one account: the business owner) >
-    **Admin** > **Staff**. No public sign-up.
+### Users and roles (UPDATED by migration 004 — overrides 17–20 below where they differ)
+- **Owners** (can be several): see and change everything. One of them is the
+  **Main owner** (`profiles.is_main_owner`, the person who set up the app):
+  only the Main owner can make or remove Owners; nobody can demote/switch
+  off the Main owner. In SQL `is_admin()` now means "is an owner".
+- **Admin** and **Staff** can only SEE, according to the switches in
+  Settings → "Who can see what" (`role_permissions`, checked by `perm()`):
+  defaults — Admin: wholesale, stock, quote/final prices, move goods.
+  Staff: stock, quote/final prices. Neither sees landing, RMB, vendor or profit
+  unless switched on. Staff enter sales (when built).
+
+17. (old) Three levels: **Owner** > **Admin** > **Staff**. No public sign-up.
 18. **Owner = the main access; can do anything, all from inside the app**
     (never needs to open Supabase for daily work). Owner-only: create
     logins (admin or staff), edit anyone's name / username / role / shop,
@@ -93,9 +105,9 @@ Next: Feature 2 (vendors).
 - Brand: **FL Lights**. Logo: `public/brand/logo.png` (round badge).
   Colours: FL red `#ED1C24` (`brand-500`), grey `#A7A8AA` (`silver`),
   black `#141416` (`ink`). Font: Inter.
-- Look: premium and clean — dark sidebar on PC, white top bar + bottom
-  tab bar on phones, white rounded cards on a light grey background, red
-  for main buttons and highlights. Reuse `src/components/ui.tsx`
+- Look: **dark mode**, premium and very simple (the uncle is elderly): big
+  text (17px base), big buttons, red for main actions. Dark sidebar on PC,
+  top bar + bottom tab bar on phones, `bg-zinc-900` cards on `#0b0b0d`. Reuse `src/components/ui.tsx`
   (Button, Card, Field, Input, Select, Modal, Badge, Toggle, Segmented,
   PageHeader, EmptyState, Alert) and `useToast()` — keep every new screen
   in this same style.
@@ -115,7 +127,27 @@ Next: Feature 2 (vendors).
 
 ---
 
-## 1b. Business details and new requirements (DISCUSSION — not yet approved/built)
+### Stock, places and pricing (migration 004)
+23. Places: Mahavir (main shop), Ampere (brother's shop), Zest (shop),
+    Bhiwandi (godown), Mumbai godown. Every place can hold stock and sell.
+24. Stock = sum of `stock_movements` (pieces) per lot per place. Imports of
+    received goods / opening stock add stock; "on the way" imports add stock
+    only when marked arrived (`receive_batch`). Goods move between any two
+    places (`record_transfer`). Owner can correct a count (`set_stock`).
+25. Each place has a profit base (landing or wholesale) and quote/final %
+    (default quote = base + 60%, final = base + 40%), set by an Owner. A sale
+    copies its place's profit base (`sales.profit_basis`).
+26. Uncle's pricing: Landing/piece = RMB per piece × landed rate (₹ per RMB
+    for that shipment); Wholesale = Landing × (1 + %/100). Rate and % are set
+    per shipment, % can be changed per item. Fill prices screen keeps the
+    Excel row order (`source_row`), Enter moves down.
+27. Excel import: any layout. App detects the heading row, lists every
+    column, guesses the field, owner corrects with dropdowns; mapping saved
+    per vendor (`vendor_import_mappings`) or in the browser for stock lists.
+    Duplicate models in one file can be added together. Rows with bad
+    numbers are skipped and listed.
+
+## 1b. Business details and new requirements (now built unless noted)
 
 ### Locations (given by owner)
 | Name | Type | Notes |
@@ -177,7 +209,9 @@ Next: Feature 2 (vendors).
   list, create, update, set_password, delete). Deployed from the Supabase
   dashboard editor with "Verify JWT" OFF — the function checks the caller's
   token and owner role itself.
-- **SheetJS (`xlsx`)** reads and writes Excel in the browser.
+- **SheetJS** reads and writes Excel in the browser, installed as
+  `@e965/xlsx` (an npm mirror of the official SheetJS 0.20.x; the old npm
+  `xlsx` 0.18 has security issues and the SheetJS CDN is blocked here).
 - **GitHub repo:** `smiittmehtaa-tech/lights-manager` (PUBLIC).
 - **Hosting:** GitHub Pages at
   `https://smiittmehtaa-tech.github.io/lights-manager/`
@@ -215,7 +249,8 @@ blocked. Later changes go in new numbered files and are listed here:
 | `supabase/schema.sql` | everything for Phase 1 | ✅ run |
 | `supabase/make-me-owner.sql` | makes the owner's login the Owner | owner to run |
 | `supabase/migrations/002_owner_controls.sql` | only the owner edits profiles and locations; business name FL Lights | owner to run |
-| `supabase/migrations/003_fix_profiles_and_grants.sql` | grants table rights to `authenticated`/`service_role` (new Supabase projects don't do it automatically), creates missing profiles, makes first login the Owner | owner to run |
+| `supabase/migrations/003_fix_profiles_and_grants.sql` | grants table rights to `authenticated`/`service_role` (new Supabase projects don't do it automatically), creates missing profiles, makes first login the Owner | ✅ run |
+| `supabase/migrations/004_stock_roles_pricing.sql` | many owners + main owner, `role_permissions` + `perm()`, the 5 places with profit base and quote/final %, shipments (incoming/received, landed rate, wholesale %), stock movements, transfers, `import_file`, `receive_batch`, `record_transfer`, `set_stock`, `stock_list`, `stock_summary`, `price_check`, updated sales/report functions | owner to run |
 
 Lesson: new Supabase projects do NOT auto-grant table rights. Every migration that creates a table must also `grant select, insert, update, delete ... to authenticated` (RLS still protects rows).
 
@@ -313,6 +348,10 @@ After each feature: explain how to test it, then commit once it works.
 7. **Backup**: export all tables to one Excel file (owner).
 
 ### Code conventions
+- Pages: Dashboard (Home), Price, Stock, Import, Shipments, Batch
+  (`/shipments/:id`, fill prices), Products, Product (`/products/:id`),
+  Vendors, Users, Settings, Account. `src/lib/data.ts` (types, loaders,
+  photo URLs), `src/lib/excel.ts` (reading files, column guessing).
 - `src/lib/supabase.ts` (client), `src/lib/format.ts` (₹, dates, IST),
   `src/lib/auth.tsx` (session, profile, settings, role), `src/lib/nav.ts`
   (menu per role; `soon: true` for features not built yet),
@@ -340,7 +379,9 @@ After each feature: explain how to test it, then commit once it works.
    auto-confirm) → SQL Editor: run `supabase/make-me-owner.sql` with your email.
 7. ✅ GitHub Actions secrets `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` added.
 8. ✅ GitHub Pages source = GitHub Actions. Site shows "Connected".
-9. SQL Editor: run `supabase/migrations/002_owner_controls.sql`.
+9. ✅ SQL Editor: ran migrations 002 and 003.
+11. SQL Editor: run `supabase/migrations/004_stock_roles_pricing.sql`, then
+    re-deploy the `admin-users` Edge Function with the new code (Verify JWT OFF).
 10. Edge Functions → Deploy a new function → Via Editor → name
     `admin-users` → paste `supabase/functions/admin-users/index.ts` →
     Deploy → in the function's settings turn **Verify JWT OFF** → Save.

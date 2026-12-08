@@ -1,11 +1,14 @@
 // =====================================================================
 //  Supabase Edge Function: admin-users
-//  Lets the OWNER create logins, change roles, set/reset passwords,
+//  Lets OWNERS create logins, change roles, set/reset passwords,
 //  switch accounts on/off and delete them — from inside the app.
+//  Rules: any owner manages admins and staff. Only the MAIN owner can
+//  add, change or remove other owners. Nobody can change the main owner
+//  except the main owner (name, username, password only).
 //
 //  It runs on Supabase's servers. The powerful service_role key is read
 //  from Supabase's own environment (never from the app or GitHub).
-//  Every request is checked: the caller must be the active OWNER.
+//  Every request is checked: the caller must be an active OWNER.
 // =====================================================================
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
@@ -40,9 +43,13 @@ function checkPassword(p: unknown): string {
   if (p.length > 72) throw new Error('Password is too long (max 72 characters).')
   return p
 }
-function checkRole(r: unknown): 'admin' | 'staff' {
+function checkRole(r: unknown, callerIsMain: boolean): 'owner' | 'admin' | 'staff' {
   if (r === 'admin' || r === 'staff') return r
-  throw new Error('Role must be Admin or Staff.')
+  if (r === 'owner') {
+    if (!callerIsMain) throw new Error('Only the main owner can make someone an owner.')
+    return r
+  }
+  throw new Error('Role must be Owner, Admin or Staff.')
 }
 
 Deno.serve(async (req) => {
@@ -70,10 +77,15 @@ Deno.serve(async (req) => {
     const { data: auth, error: authErr } = await admin.auth.getUser(token)
     if (authErr || !auth?.user) return json({ error: 'Please log in again.' }, 401)
     const callerId = auth.user.id
-    const { data: me } = await admin.from('profiles').select('role, active').eq('id', callerId).maybeSingle()
+    const { data: me } = await admin
+      .from('profiles')
+      .select('role, active, is_main_owner')
+      .eq('id', callerId)
+      .maybeSingle()
     if (!me || !me.active || me.role !== 'owner') {
-      return json({ error: 'Only the owner can manage users.' }, 403)
+      return json({ error: 'Only an owner can manage users.' }, 403)
     }
+    const callerIsMain = Boolean(me.is_main_owner)
 
     const body = await req.json().catch(() => ({}))
     const action = String(body.action ?? '')
@@ -85,6 +97,14 @@ Deno.serve(async (req) => {
       if (error) throw error
       if (!data) throw new Error('User not found.')
       return data
+    }
+    // Owners (and the main owner) may only be changed by the main owner;
+    // the main owner can only change their own name, username and password.
+    const guardOwner = (target: { id: string; role: string; is_main_owner: boolean }) => {
+      if (target.is_main_owner && target.id !== callerId) throw new Error('Only the main owner can change the main owner.')
+      if (target.role === 'owner' && !callerIsMain && target.id !== callerId) {
+        throw new Error('Only the main owner can change another owner.')
+      }
     }
 
     switch (action) {
@@ -103,14 +123,20 @@ Deno.serve(async (req) => {
             full_name: p.full_name ?? '',
             role: p.role ?? 'staff',
             active: p.active ?? false,
+            is_main_owner: p.is_main_owner ?? false,
             default_location_id: p.default_location_id ?? null,
             created_at: u.created_at,
             last_sign_in_at: u.last_sign_in_at ?? null,
           }
         })
         const rank = { owner: 0, admin: 1, staff: 2 } as Record<string, number>
-        users.sort((a, b) => rank[a.role] - rank[b.role] || a.full_name.localeCompare(b.full_name))
-        return json({ users })
+        users.sort(
+          (a, b) =>
+            Number(b.is_main_owner) - Number(a.is_main_owner) ||
+            rank[a.role] - rank[b.role] ||
+            a.full_name.localeCompare(b.full_name),
+        )
+        return json({ users, me: { id: callerId, is_main_owner: callerIsMain } })
       }
 
       // ---------------------------------------------------------------
@@ -119,7 +145,7 @@ Deno.serve(async (req) => {
         if (!fullName) throw new Error('Please enter the person\'s name.')
         const email = toEmail(String(body.login ?? ''))
         const password = checkPassword(body.password)
-        const role = checkRole(body.role)
+        const role = checkRole(body.role, callerIsMain)
         const { data, error } = await admin.auth.admin.createUser({
           email,
           password,
@@ -145,6 +171,7 @@ Deno.serve(async (req) => {
       // ---------------------------------------------------------------
       case 'update': {
         const target = await loadTarget(body.id)
+        guardOwner(target)
         const changes: Record<string, unknown> = {}
         if (body.full_name !== undefined) {
           const n = String(body.full_name).trim()
@@ -153,11 +180,12 @@ Deno.serve(async (req) => {
         }
         if (body.default_location_id !== undefined) changes.default_location_id = body.default_location_id || null
         if (body.role !== undefined && body.role !== target.role) {
-          if (target.role === 'owner') throw new Error('The owner\'s role cannot be changed.')
-          changes.role = checkRole(body.role)
+          if (target.is_main_owner) throw new Error('The main owner\'s role cannot be changed.')
+          if (target.role === 'owner' && !callerIsMain) throw new Error('Only the main owner can remove an owner.')
+          changes.role = checkRole(body.role, callerIsMain)
         }
         if (body.active !== undefined && Boolean(body.active) !== target.active) {
-          if (target.role === 'owner' || target.id === callerId) throw new Error('The owner account cannot be switched off.')
+          if (target.is_main_owner || target.id === callerId) throw new Error('This account cannot be switched off.')
           changes.active = Boolean(body.active)
           const { error } = await admin.auth.admin.updateUserById(target.id, {
             ban_duration: changes.active ? 'none' : '876000h', // switched off = cannot log in
@@ -183,6 +211,7 @@ Deno.serve(async (req) => {
       // ---------------------------------------------------------------
       case 'set_password': {
         const target = await loadTarget(body.id)
+        guardOwner(target)
         const password = checkPassword(body.password)
         const { error } = await admin.auth.admin.updateUserById(target.id, { password })
         if (error) throw error
@@ -192,7 +221,8 @@ Deno.serve(async (req) => {
       // ---------------------------------------------------------------
       case 'delete': {
         const target = await loadTarget(body.id)
-        if (target.role === 'owner' || target.id === callerId) throw new Error('The owner account cannot be deleted.')
+        guardOwner(target)
+        if (target.is_main_owner || target.id === callerId) throw new Error('This account cannot be deleted.')
         const { error } = await admin.auth.admin.deleteUser(target.id)
         if (error) throw error
         return json({ ok: true })

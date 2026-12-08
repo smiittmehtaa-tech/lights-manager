@@ -36,14 +36,14 @@ export default function AccountPage() {
         <Avatar name={profile.full_name || profile.login || '?'} className="h-14 w-14 text-lg" />
         <div className="min-w-0 flex-1">
           <p className="truncate text-lg font-semibold">{profile.full_name}</p>
-          <p className="truncate font-mono text-sm text-zinc-500">{profile.login}</p>
+          <p className="truncate font-mono text-sm text-zinc-400">{profile.login}</p>
         </div>
         <Badge tone={profile.role === 'owner' ? 'brand' : profile.role === 'admin' ? 'dark' : 'zinc'}>{roleLabel[profile.role]}</Badge>
       </Card>
 
       <Card className="p-5 sm:p-6">
         <h2 className="flex items-center gap-2 font-semibold">
-          <KeyRound className="h-4 w-4 text-brand-600" /> Change my password
+          <KeyRound className="h-4 w-4 text-brand-400" /> Change my password
         </h2>
         <form onSubmit={submit} className="mt-5 space-y-4">
           <Field label="New password">

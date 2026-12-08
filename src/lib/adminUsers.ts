@@ -11,6 +11,11 @@ export interface ManagedUser {
   default_location_id: string | null
   created_at: string
   last_sign_in_at: string | null
+  is_main_owner: boolean
+}
+export interface Me {
+  id: string
+  is_main_owner: boolean
 }
 
 async function call<T>(body: Record<string, unknown>): Promise<T> {
@@ -33,10 +38,10 @@ async function call<T>(body: Record<string, unknown>): Promise<T> {
 }
 
 export const adminUsers = {
-  list: () => call<{ users: ManagedUser[] }>({ action: 'list' }).then((r) => r.users),
-  create: (u: { full_name: string; login: string; password: string; role: 'admin' | 'staff'; default_location_id: string | null }) =>
+  list: () => call<{ users: ManagedUser[]; me: Me }>({ action: 'list' }),
+  create: (u: { full_name: string; login: string; password: string; role: Role; default_location_id: string | null }) =>
     call<{ ok: true; login: string }>({ action: 'create', ...u }),
-  update: (u: { id: string; full_name?: string; login?: string; role?: 'admin' | 'staff'; active?: boolean; default_location_id?: string | null }) =>
+  update: (u: { id: string; full_name?: string; login?: string; role?: Role; active?: boolean; default_location_id?: string | null }) =>
     call<{ ok: true }>({ action: 'update', ...u }),
   setPassword: (id: string, password: string) => call<{ ok: true }>({ action: 'set_password', id, password }),
   remove: (id: string) => call<{ ok: true }>({ action: 'delete', id }),

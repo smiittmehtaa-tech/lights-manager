@@ -1,5 +1,5 @@
 import { CheckCircle2, XCircle } from 'lucide-react'
-import { createContext, useCallback, useContext, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
 
 type Toast = { id: number; kind: 'success' | 'error'; text: string }
 const ToastContext = createContext<(kind: Toast['kind'], text: string) => void>(() => {})
@@ -38,8 +38,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
 export function useToast() {
   const show = useContext(ToastContext)
-  return {
-    success: (text: string) => show('success', text),
-    error: (text: string) => show('error', text),
-  }
+  return useMemo(
+    () => ({
+      success: (text: string) => show('success', text),
+      error: (text: string) => show('error', text),
+    }),
+    [show],
+  )
 }

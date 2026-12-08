@@ -18,11 +18,11 @@ type Variant = 'primary' | 'dark' | 'secondary' | 'ghost' | 'danger'
 const variants: Record<Variant, string> = {
   primary:
     'bg-brand-500 text-white shadow-sm shadow-brand-500/20 hover:bg-brand-600 active:bg-brand-700 focus-visible:ring-brand-500/40',
-  dark: 'bg-ink text-white hover:bg-zinc-800 active:bg-black focus-visible:ring-zinc-500/40',
+  dark: 'bg-white text-zinc-900 hover:bg-zinc-200 active:bg-zinc-300 focus-visible:ring-zinc-500/40',
   secondary:
-    'bg-white text-zinc-800 ring-1 ring-inset ring-zinc-200 hover:bg-zinc-50 active:bg-zinc-100 focus-visible:ring-zinc-400/40',
-  ghost: 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 focus-visible:ring-zinc-400/40',
-  danger: 'bg-white text-brand-600 ring-1 ring-inset ring-brand-200 hover:bg-brand-50 focus-visible:ring-brand-500/30',
+    'bg-white/[0.06] text-zinc-100 ring-1 ring-inset ring-white/10 hover:bg-white/10 active:bg-white/15 focus-visible:ring-zinc-400/40',
+  ghost: 'text-zinc-300 hover:bg-white/10 hover:text-white focus-visible:ring-zinc-400/40',
+  danger: 'bg-transparent text-brand-400 ring-1 ring-inset ring-brand-500/30 hover:bg-brand-500/15 focus-visible:ring-brand-500/30',
 }
 
 export function Button({
@@ -70,7 +70,7 @@ export function IconButton({
       aria-label={label}
       title={label}
       className={cx(
-        'inline-flex h-9 w-9 items-center justify-center rounded-xl text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 transition-colors outline-none focus-visible:ring-4 focus-visible:ring-zinc-400/30',
+        'inline-flex h-9 w-9 items-center justify-center rounded-xl text-zinc-400 hover:bg-white/10 hover:text-white transition-colors outline-none focus-visible:ring-4 focus-visible:ring-zinc-400/30',
         className,
       )}
     >
@@ -95,19 +95,19 @@ export function Field({
 }) {
   return (
     <label className={cx('block', className)}>
-      <span className="mb-1.5 block text-sm font-medium text-zinc-700">{label}</span>
+      <span className="mb-1.5 block text-sm font-medium text-zinc-200">{label}</span>
       {children}
       {error ? (
-        <span className="mt-1.5 block text-xs text-brand-600">{error}</span>
+        <span className="mt-1.5 block text-xs text-brand-400">{error}</span>
       ) : hint ? (
-        <span className="mt-1.5 block text-xs text-zinc-500">{hint}</span>
+        <span className="mt-1.5 block text-xs text-zinc-400">{hint}</span>
       ) : null}
     </label>
   )
 }
 
 const inputBase =
-  'block w-full rounded-xl border-0 bg-white px-3.5 py-2.5 text-zinc-900 ring-1 ring-inset ring-zinc-200 placeholder:text-zinc-400 transition-shadow outline-none focus:ring-2 focus:ring-brand-500 disabled:bg-zinc-50 disabled:text-zinc-500'
+  'block w-full rounded-xl border-0 bg-black/30 px-3.5 py-2.5 text-zinc-50 ring-1 ring-inset ring-white/10 placeholder:text-zinc-500 transition-shadow outline-none focus:ring-2 focus:ring-brand-500 disabled:bg-white/5 disabled:text-zinc-400'
 
 export function Input({ className, ...rest }: InputHTMLAttributes<HTMLInputElement>) {
   return <input {...rest} className={cx(inputBase, className)} />
@@ -146,13 +146,13 @@ export function Toggle({
       className="flex w-full items-start justify-between gap-4 text-left"
     >
       <span>
-        <span className="block text-sm font-medium text-zinc-800">{label}</span>
-        {description && <span className="mt-0.5 block text-xs text-zinc-500">{description}</span>}
+        <span className="block text-sm font-medium text-zinc-100">{label}</span>
+        {description && <span className="mt-0.5 block text-xs text-zinc-400">{description}</span>}
       </span>
       <span
         className={cx(
           'relative mt-0.5 inline-flex h-6 w-11 shrink-0 rounded-full transition-colors',
-          checked ? 'bg-brand-500' : 'bg-zinc-300',
+          checked ? 'bg-brand-500' : 'bg-zinc-700',
         )}
       >
         <span
@@ -177,7 +177,7 @@ export function Segmented<T extends string>({
   options: { value: T; label: string }[]
 }) {
   return (
-    <div className="inline-flex w-full rounded-xl bg-zinc-100 p-1">
+    <div className="inline-flex w-full rounded-xl bg-white/[0.07] p-1">
       {options.map((o) => (
         <button
           key={o.value}
@@ -185,7 +185,7 @@ export function Segmented<T extends string>({
           onClick={() => onChange(o.value)}
           className={cx(
             'flex-1 rounded-lg px-3 py-2 text-sm font-medium transition-all',
-            value === o.value ? 'bg-white text-zinc-900 shadow-sm' : 'text-zinc-500 hover:text-zinc-800',
+            value === o.value ? 'bg-zinc-700 text-white shadow-sm' : 'text-zinc-400 hover:text-white',
           )}
         >
           {o.label}
@@ -198,7 +198,7 @@ export function Segmented<T extends string>({
 // ---------------------------------------------------------------- Layout pieces
 export function Card({ className, children }: { className?: string; children: ReactNode }) {
   return (
-    <div className={cx('rounded-2xl bg-white ring-1 ring-zinc-200/70 shadow-[0_1px_2px_rgba(0,0,0,0.04)]', className)}>
+    <div className={cx('rounded-2xl bg-zinc-900/80 ring-1 ring-white/[0.07]', className)}>
       {children}
     </div>
   )
@@ -216,8 +216,8 @@ export function PageHeader({
   return (
     <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-zinc-900">{title}</h1>
-        {subtitle && <p className="mt-1 text-sm text-zinc-500">{subtitle}</p>}
+        <h1 className="text-2xl font-semibold tracking-tight text-zinc-50">{title}</h1>
+        {subtitle && <p className="mt-1 text-sm text-zinc-400">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
     </div>
@@ -234,16 +234,16 @@ export function Badge({
   className?: string
 }) {
   const tones = {
-    zinc: 'bg-zinc-100 text-zinc-700 ring-zinc-200',
-    brand: 'bg-brand-50 text-brand-700 ring-brand-200',
-    green: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
-    amber: 'bg-amber-50 text-amber-800 ring-amber-200',
-    dark: 'bg-ink text-white ring-ink',
+    zinc: 'bg-white/[0.07] text-zinc-200 ring-white/10',
+    brand: 'bg-brand-500/15 text-brand-300 ring-brand-500/30',
+    green: 'bg-emerald-500/10 text-emerald-300 ring-emerald-500/30',
+    amber: 'bg-amber-500/10 text-amber-200 ring-amber-500/30',
+    dark: 'bg-white/90 text-zinc-900 ring-white/90',
   }
   return (
     <span
       className={cx(
-        'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset',
+        'inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset',
         tones[tone],
         className,
       )}
@@ -254,26 +254,26 @@ export function Badge({
 }
 
 export function Spinner({ className }: { className?: string }) {
-  return <Loader2 className={cx('h-5 w-5 animate-spin text-zinc-400', className)} />
+  return <Loader2 className={cx('h-5 w-5 animate-spin text-zinc-500', className)} />
 }
 
 export function EmptyState({ icon, title, children }: { icon: ReactNode; title: string; children?: ReactNode }) {
   return (
     <div className="flex flex-col items-center px-6 py-14 text-center">
-      <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-zinc-100 text-zinc-500">
+      <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-white/[0.07] text-zinc-400">
         {icon}
       </div>
-      <p className="font-medium text-zinc-900">{title}</p>
-      {children && <div className="mt-1 max-w-sm text-sm text-zinc-500">{children}</div>}
+      <p className="font-medium text-zinc-50">{title}</p>
+      {children && <div className="mt-1 max-w-sm text-sm text-zinc-400">{children}</div>}
     </div>
   )
 }
 
 export function Alert({ tone = 'brand', children }: { tone?: 'brand' | 'amber' | 'green'; children: ReactNode }) {
   const tones = {
-    brand: 'bg-brand-50 text-brand-800 ring-brand-200',
-    amber: 'bg-amber-50 text-amber-900 ring-amber-200',
-    green: 'bg-emerald-50 text-emerald-800 ring-emerald-200',
+    brand: 'bg-brand-500/15 text-brand-200 ring-brand-500/30',
+    amber: 'bg-amber-500/10 text-amber-100 ring-amber-500/30',
+    green: 'bg-emerald-500/10 text-emerald-200 ring-emerald-500/30',
   }
   return <div className={cx('rounded-xl px-4 py-3 text-sm ring-1 ring-inset', tones[tone])}>{children}</div>
 }
@@ -311,25 +311,25 @@ export function Modal({
   // Rendered at the top of the page so it always covers everything.
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
-      <div className="absolute inset-0 bg-zinc-950/50 backdrop-blur-[2px]" onClick={onClose} />
+      <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
       <div
         role="dialog"
         aria-modal="true"
         aria-label={title}
         className={cx(
-          'animate-fade-up relative flex max-h-[92dvh] w-full flex-col rounded-t-3xl bg-white shadow-2xl sm:rounded-2xl',
+          'animate-fade-up relative flex max-h-[92dvh] w-full flex-col rounded-t-3xl bg-zinc-900 ring-1 ring-white/10 shadow-2xl sm:rounded-2xl',
           widths[size],
         )}
       >
-        <div className="flex items-center justify-between border-b border-zinc-100 px-5 py-4">
-          <h2 className="text-base font-semibold text-zinc-900">{title}</h2>
+        <div className="flex items-center justify-between border-b border-white/[0.06] px-5 py-4">
+          <h2 className="text-base font-semibold text-zinc-50">{title}</h2>
           <IconButton label="Close" onClick={onClose}>
             <X className="h-5 w-5" />
           </IconButton>
         </div>
         <div className="overflow-y-auto px-5 py-5">{children}</div>
         {footer && (
-          <div className="safe-bottom flex flex-col-reverse gap-2 border-t border-zinc-100 px-5 py-4 sm:flex-row sm:justify-end">
+          <div className="safe-bottom flex flex-col-reverse gap-2 border-t border-white/[0.06] px-5 py-4 sm:flex-row sm:justify-end">
             {footer}
           </div>
         )}

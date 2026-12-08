@@ -8,7 +8,7 @@ export function Logo({ className }: { className?: string }) {
     <img
       src={LOGO_SRC}
       alt="FL Lights"
-      className={cx('rounded-full bg-white object-contain shadow-sm ring-1 ring-black/5', className)}
+      className={cx('rounded-full bg-white object-contain shadow-sm ring-1 ring-white/20', className)}
     />
   )
 }

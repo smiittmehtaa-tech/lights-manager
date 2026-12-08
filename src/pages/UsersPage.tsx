@@ -35,7 +35,7 @@ import {
   Spinner,
   cx,
 } from '../components/ui'
-import { adminUsers, type ManagedUser } from '../lib/adminUsers'
+import { adminUsers, type ManagedUser, type Me } from '../lib/adminUsers'
 import { roleLabel, useAuth, type Role } from '../lib/auth'
 import { formatDateTime } from '../lib/format'
 import { APP_URL, USERNAME_RE, generatePassword } from '../lib/logins'
@@ -48,9 +48,10 @@ interface Location {
 }
 
 const roleTone: Record<Role, 'brand' | 'dark' | 'zinc'> = { owner: 'brand', admin: 'dark', staff: 'zinc' }
-const roleHelp: Record<'admin' | 'staff', string> = {
-  admin: 'Sees costs and profit, imports Excel, manages vendors, products and all sales. Cannot manage users or settings.',
-  staff: 'Can only enter sales. Never sees purchase price, landing cost, profit or vendor names.',
+const roleHelp: Record<Role, string> = {
+  owner: 'Sees and can change everything, in every shop: prices, profit, imports, users and settings.',
+  admin: 'Sees what you allow in Settings → “Who can see what” (by default wholesale price and stock). Cannot change anything important.',
+  staff: 'Enters sales and sees stock (as allowed in Settings). Never sees landing price, profit or vendor names.',
 }
 
 function validLogin(v: string) {
@@ -77,7 +78,7 @@ function PasswordInput({ value, onChange }: { value: string; onChange: (v: strin
         <button
           type="button"
           onClick={() => setShow((s) => !s)}
-          className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-zinc-400 hover:text-zinc-700"
+          className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-zinc-500 hover:text-white"
           aria-label={show ? 'Hide password' : 'Show password'}
         >
           {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -94,10 +95,10 @@ function PasswordInput({ value, onChange }: { value: string; onChange: (v: strin
 function CopyRow({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
   const [copied, setCopied] = useState(false)
   return (
-    <div className="flex items-center justify-between gap-3 rounded-xl bg-zinc-50 px-4 py-3 ring-1 ring-inset ring-zinc-200/70">
+    <div className="flex items-center justify-between gap-3 rounded-xl bg-white/[0.04] px-4 py-3 ring-1 ring-inset ring-white/[0.07]">
       <div className="min-w-0">
-        <p className="text-xs text-zinc-500">{label}</p>
-        <p className={cx('truncate text-[15px] font-semibold text-zinc-900', mono && 'font-mono tracking-wide')}>{value}</p>
+        <p className="text-xs text-zinc-400">{label}</p>
+        <p className={cx('truncate text-[15px] font-semibold text-zinc-50', mono && 'font-mono tracking-wide')}>{value}</p>
       </div>
       <IconButton
         label={`Copy ${label}`}
@@ -107,7 +108,7 @@ function CopyRow({ label, value, mono }: { label: string; value: string; mono?: 
           setTimeout(() => setCopied(false), 1500)
         }}
       >
-        {copied ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
+        {copied ? <Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}
       </IconButton>
     </div>
   )
@@ -152,7 +153,7 @@ function CredentialsModal({
         </>
       }
     >
-      <p className="mb-4 text-sm text-zinc-600">
+      <p className="mb-4 text-sm text-zinc-300">
         Give these details to <b>{creds.name}</b>.
       </p>
       <div className="space-y-2.5">
@@ -176,18 +177,22 @@ function UserFormModal({
   locations,
   onClose,
   onSaved,
+  me,
 }: {
   open: boolean
   user: ManagedUser | null // null = new
   locations: Location[]
   onClose: () => void
   onSaved: (created?: { name: string; login: string; password: string }) => void
+  me: Me | null
 }) {
   const toast = useToast()
-  const isOwner = user?.role === 'owner'
+  // The main owner's role can never change; only the main owner can give or take Owner.
+  const roleLocked = !!user?.is_main_owner || (user?.role === 'owner' && !me?.is_main_owner) || user?.id === me?.id
+  const isOwner = roleLocked
   const [name, setName] = useState('')
   const [login, setLogin] = useState('')
-  const [role, setRole] = useState<'admin' | 'staff'>('staff')
+  const [role, setRole] = useState<Role>('staff')
   const [shop, setShop] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
@@ -197,7 +202,7 @@ function UserFormModal({
     if (!open) return
     setName(user?.full_name ?? '')
     setLogin(user?.login ?? '')
-    setRole(user?.role === 'admin' ? 'admin' : 'staff')
+    setRole(user?.role ?? 'staff')
     setShop(user?.default_location_id ?? '')
     setPassword(user ? '' : generatePassword())
     setError(null)
@@ -276,17 +281,18 @@ function UserFormModal({
         {!isOwner && (
           <>
             <div>
-              <span className="mb-1.5 block text-sm font-medium text-zinc-700">Role</span>
+              <span className="mb-1.5 block text-sm font-medium text-zinc-200">Role</span>
               <Segmented
                 value={role}
                 onChange={setRole}
                 options={[
-                  { value: 'staff', label: 'Staff' },
-                  { value: 'admin', label: 'Admin' },
+                  { value: 'staff' as Role, label: 'Staff' },
+                  { value: 'admin' as Role, label: 'Admin' },
+                  ...(me?.is_main_owner ? [{ value: 'owner' as Role, label: 'Owner' }] : []),
                 ]}
               />
-              <p className="mt-2 flex gap-2 text-xs text-zinc-500">
-                <ShieldCheck className="h-4 w-4 shrink-0 text-zinc-400" />
+              <p className="mt-2 flex gap-2 text-xs text-zinc-400">
+                <ShieldCheck className="h-4 w-4 shrink-0 text-zinc-500" />
                 {roleHelp[role]}
               </p>
             </div>
@@ -370,11 +376,11 @@ function PasswordModal({
       }
     >
       <form id="pw-form" onSubmit={submit} className="space-y-4">
-        <div className="flex items-center gap-3 rounded-xl bg-zinc-50 p-3">
+        <div className="flex items-center gap-3 rounded-xl bg-white/[0.04] p-3">
           <Avatar name={user.full_name || user.login} />
           <div>
             <p className="text-sm font-medium">{user.full_name}</p>
-            <p className="font-mono text-xs text-zinc-500">{user.login}</p>
+            <p className="font-mono text-xs text-zinc-400">{user.login}</p>
           </div>
         </div>
         <Field label="New password" hint="The old password stops working immediately.">
@@ -430,16 +436,17 @@ function ConfirmModal({
         </>
       }
     >
-      <div className="text-sm text-zinc-600">{children}</div>
+      <div className="text-sm text-zinc-300">{children}</div>
     </Modal>
   )
 }
 
 // ------------------------------------------------------------------ page
 export default function UsersPage() {
-  const { profile } = useAuth()
+  const { profile, perms } = useAuth()
   const toast = useToast()
   const [users, setUsers] = useState<ManagedUser[] | null>(null)
+  const [me, setMe] = useState<Me | null>(null)
   const [locations, setLocations] = useState<Location[]>([])
   const [loadError, setLoadError] = useState<string | null>(null)
   const [query, setQuery] = useState('')
@@ -457,7 +464,8 @@ export default function UsersPage() {
         adminUsers.list(),
         supabase!.from('locations').select('id, name, active').order('name'),
       ])
-      setUsers(list)
+      setUsers(list.users)
+      setMe(list.me)
       setLocations((locs.data as Location[]) ?? [])
     } catch (e) {
       setLoadError((e as Error).message)
@@ -480,6 +488,7 @@ export default function UsersPage() {
     const u = users ?? []
     return [
       { label: 'Total', value: u.length },
+      { label: 'Owners', value: u.filter((x) => x.role === 'owner').length },
       { label: 'Admins', value: u.filter((x) => x.role === 'admin').length },
       { label: 'Staff', value: u.filter((x) => x.role === 'staff').length },
       { label: 'Switched off', value: u.filter((x) => !x.active).length },
@@ -505,7 +514,11 @@ export default function UsersPage() {
   }
 
   function actions(u: ManagedUser) {
-    const isOwnerRow = u.role === 'owner'
+    const self = u.id === me?.id
+    // only the main owner manages other owners; nobody manages the main owner except themself
+    const canManage = self || (!u.is_main_owner && (u.role !== 'owner' || !!me?.is_main_owner))
+    const isOwnerRow = self || u.is_main_owner
+    if (!canManage) return <p className="text-right text-xs text-zinc-500">Main owner only</p>
     return (
       <div className="flex items-center justify-end gap-0.5">
         <IconButton label="Edit" onClick={() => { setEditing(u); setFormOpen(true) }}>
@@ -519,11 +532,11 @@ export default function UsersPage() {
             <IconButton
               label={u.active ? 'Switch off' : 'Switch on'}
               onClick={() => setConfirm({ kind: 'toggle', user: u })}
-              className={u.active ? '' : 'text-emerald-600'}
+              className={u.active ? '' : 'text-emerald-400'}
             >
               <Power className="h-4 w-4" />
             </IconButton>
-            <IconButton label="Delete" onClick={() => setConfirm({ kind: 'delete', user: u })} className="hover:text-brand-600">
+            <IconButton label="Delete" onClick={() => setConfirm({ kind: 'delete', user: u })} className="hover:text-brand-400">
               <Trash2 className="h-4 w-4" />
             </IconButton>
           </>
@@ -532,7 +545,7 @@ export default function UsersPage() {
     )
   }
 
-  if (profile?.role !== 'owner') return null
+  if (!perms.manage || !profile) return null
 
   return (
     <div className="animate-fade-up">
@@ -562,16 +575,16 @@ export default function UsersPage() {
       <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
         {stats.map((s) => (
           <Card key={s.label} className="px-4 py-3">
-            <p className="text-xs text-zinc-500">{s.label}</p>
+            <p className="text-xs text-zinc-400">{s.label}</p>
             <p className="tabular mt-0.5 text-2xl font-semibold">{users ? s.value : '—'}</p>
           </Card>
         ))}
       </div>
 
       <Card>
-        <div className="border-b border-zinc-100 p-4">
+        <div className="border-b border-white/[0.06] p-4">
           <div className="relative max-w-sm">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
             <Input placeholder="Search name or username" value={query} onChange={(e) => setQuery(e.target.value)} className="pl-9" />
           </div>
         </div>
@@ -589,7 +602,7 @@ export default function UsersPage() {
             {/* PC: table */}
             <table className="hidden w-full text-sm md:table">
               <thead>
-                <tr className="text-left text-xs uppercase tracking-wide text-zinc-500">
+                <tr className="text-left text-xs uppercase tracking-wide text-zinc-400">
                   <th className="px-5 py-3 font-medium">Person</th>
                   <th className="px-3 py-3 font-medium">Role</th>
                   <th className="px-3 py-3 font-medium">Shop</th>
@@ -598,28 +611,28 @@ export default function UsersPage() {
                   <th className="px-5 py-3" />
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-100">
+              <tbody className="divide-y divide-white/[0.06]">
                 {filtered.map((u) => (
-                  <tr key={u.id} className={cx('hover:bg-zinc-50/70', !u.active && 'opacity-60')}>
+                  <tr key={u.id} className={cx('hover:bg-white/[0.03]', !u.active && 'opacity-60')}>
                     <td className="px-5 py-3">
                       <div className="flex items-center gap-3">
                         <Avatar name={u.full_name || u.login} />
                         <div className="min-w-0">
-                          <p className="truncate font-medium text-zinc-900">
-                            {u.full_name || '—'} {u.id === profile.id && <span className="text-zinc-400">(you)</span>}
+                          <p className="truncate font-medium text-zinc-50">
+                            {u.full_name || '—'} {u.id === profile.id && <span className="text-zinc-500">(you)</span>}
                           </p>
-                          <p className="truncate font-mono text-xs text-zinc-500">{u.login}</p>
+                          <p className="truncate font-mono text-xs text-zinc-400">{u.login}</p>
                         </div>
                       </div>
                     </td>
                     <td className="px-3 py-3">
-                      <Badge tone={roleTone[u.role]}>{roleLabel[u.role]}</Badge>
+                      <Badge tone={roleTone[u.role]}>{u.is_main_owner ? 'Main owner' : roleLabel[u.role]}</Badge>
                     </td>
-                    <td className="px-3 py-3 text-zinc-600">{u.default_location_id ? locName.get(u.default_location_id) ?? '—' : '—'}</td>
+                    <td className="px-3 py-3 text-zinc-300">{u.default_location_id ? locName.get(u.default_location_id) ?? '—' : '—'}</td>
                     <td className="px-3 py-3">
                       {u.active ? <Badge tone="green">Active</Badge> : <Badge>Switched off</Badge>}
                     </td>
-                    <td className="tabular px-3 py-3 text-zinc-500">{u.last_sign_in_at ? formatDateTime(u.last_sign_in_at) : 'Never'}</td>
+                    <td className="tabular px-3 py-3 text-zinc-400">{u.last_sign_in_at ? formatDateTime(u.last_sign_in_at) : 'Never'}</td>
                     <td className="px-5 py-3">{actions(u)}</td>
                   </tr>
                 ))}
@@ -627,7 +640,7 @@ export default function UsersPage() {
             </table>
 
             {/* Phone: cards */}
-            <ul className="divide-y divide-zinc-100 md:hidden">
+            <ul className="divide-y divide-white/[0.06] md:hidden">
               {filtered.map((u) => (
                 <li key={u.id} className={cx('p-4', !u.active && 'opacity-60')}>
                   <div className="flex items-start gap-3">
@@ -635,11 +648,11 @@ export default function UsersPage() {
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <p className="font-medium">{u.full_name || '—'}</p>
-                        <Badge tone={roleTone[u.role]}>{roleLabel[u.role]}</Badge>
+                        <Badge tone={roleTone[u.role]}>{u.is_main_owner ? 'Main owner' : roleLabel[u.role]}</Badge>
                         {!u.active && <Badge>Off</Badge>}
                       </div>
-                      <p className="font-mono text-xs text-zinc-500">{u.login}</p>
-                      <p className="mt-1 text-xs text-zinc-400">
+                      <p className="font-mono text-xs text-zinc-400">{u.login}</p>
+                      <p className="mt-1 text-xs text-zinc-500">
                         {u.default_location_id ? `${locName.get(u.default_location_id) ?? ''} · ` : ''}
                         Last login: {u.last_sign_in_at ? formatDateTime(u.last_sign_in_at) : 'never'}
                       </p>
@@ -657,6 +670,7 @@ export default function UsersPage() {
         open={formOpen}
         user={editing}
         locations={locations}
+        me={me}
         onClose={() => setFormOpen(false)}
         onSaved={(created) => {
           setFormOpen(false)

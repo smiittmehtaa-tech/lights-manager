@@ -12,6 +12,28 @@ export interface Profile {
   role: Role
   default_location_id: string | null
   active: boolean
+  is_main_owner: boolean
+}
+
+/** What the logged-in person may see/do. Owners: everything. */
+export interface Perms {
+  landing: boolean
+  wholesale: boolean
+  rmb: boolean
+  vendor: boolean
+  profit: boolean
+  selling_prices: boolean
+  stock: boolean
+  transfer: boolean
+  manage: boolean // owner: import, products, vendors, users, settings
+}
+const ALL_PERMS: Perms = {
+  landing: true, wholesale: true, rmb: true, vendor: true, profit: true,
+  selling_prices: true, stock: true, transfer: true, manage: true,
+}
+const NO_PERMS: Perms = {
+  landing: false, wholesale: false, rmb: false, vendor: false, profit: false,
+  selling_prices: false, stock: false, transfer: false, manage: false,
 }
 
 export interface AppSettings {
@@ -26,6 +48,7 @@ interface AuthState {
   session: Session | null
   profile: Profile | null
   settings: AppSettings | null
+  perms: Perms
   /** true when logged in but the account is switched off / has no profile */
   blocked: boolean
   /** technical reason when the profile could not be read */
@@ -45,6 +68,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<AppSettings | null>(null)
   const [blocked, setBlocked] = useState(false)
   const [profileError, setProfileError] = useState<string | null>(null)
+  const [perms, setPerms] = useState<Perms>(NO_PERMS)
 
   const loadFor = useCallback(async (s: Session | null) => {
     if (!supabase || !s) {
@@ -52,6 +76,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSettings(null)
       setBlocked(false)
       setProfileError(null)
+      setPerms(NO_PERMS)
       return
     }
     const [{ data: p, error: pErr }, { data: st }] = await Promise.all([
@@ -59,6 +84,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       supabase.from('app_settings').select('*').eq('id', 1).maybeSingle(),
     ])
     setProfile((p as Profile) ?? null)
+    const role = (p as Profile | null)?.role
+    if (role === 'owner') setPerms(ALL_PERMS)
+    else if (role) {
+      const { data: rp } = await supabase.from('role_permissions').select('*').eq('role', role).maybeSingle()
+      setPerms(
+        rp
+          ? {
+              landing: rp.see_landing, wholesale: rp.see_wholesale, rmb: rp.see_rmb, vendor: rp.see_vendor,
+              profit: rp.see_profit, selling_prices: rp.see_selling_prices, stock: rp.see_stock,
+              transfer: rp.can_transfer, manage: false,
+            }
+          : NO_PERMS,
+      )
+    } else setPerms(NO_PERMS)
     setSettings((st as AppSettings) ?? null)
     setBlocked(!p || !(p as Profile).active)
     setProfileError(pErr ? pErr.message : !p ? 'No profile found for this login.' : null)
@@ -123,7 +162,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ loading, session, profile, settings, blocked, profileError, signIn, signOut, reloadProfile, reloadSettings }}
+      value={{ loading, session, profile, settings, perms, blocked, profileError, signIn, signOut, reloadProfile, reloadSettings }}
     >
       {children}
     </AuthContext.Provider>

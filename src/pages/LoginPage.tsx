@@ -42,7 +42,7 @@ export default function LoginPage() {
           <Logo className="h-14 w-14" />
           <div>
             <p className="text-lg font-semibold text-white">FL Lights</p>
-            <p className="text-sm text-zinc-400">Chandeliers &amp; lighting</p>
+            <p className="text-sm text-zinc-500">Chandeliers &amp; lighting</p>
           </div>
         </div>
 
@@ -53,7 +53,7 @@ export default function LoginPage() {
           </h1>
           <ul className="mt-8 space-y-3">
             {points.map(({ icon: Icon, text }) => (
-              <li key={text} className="flex items-center gap-3 text-zinc-300">
+              <li key={text} className="flex items-center gap-3 text-zinc-400b">
                 <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/5 text-brand-400">
                   <Icon className="h-4 w-4" />
                 </span>
@@ -63,11 +63,11 @@ export default function LoginPage() {
           </ul>
         </div>
 
-        <p className="relative text-xs text-zinc-500">© {new Date().getFullYear()} FL Lights</p>
+        <p className="relative text-xs text-zinc-400">© {new Date().getFullYear()} FL Lights</p>
       </div>
 
       {/* Form */}
-      <div className="flex items-center justify-center bg-white px-6 py-12 sm:px-10">
+      <div className="flex items-center justify-center bg-[#0b0b0d] px-6 py-12 sm:px-10">
         <div className="animate-fade-up w-full max-w-sm">
           <div className="mb-8 flex flex-col items-center text-center lg:hidden">
             <Logo className="mb-4 h-24 w-24 shadow-lg" />
@@ -75,7 +75,7 @@ export default function LoginPage() {
           </div>
 
           <h2 className="text-2xl font-semibold tracking-tight">Welcome back</h2>
-          <p className="mt-1 text-sm text-zinc-500">Log in to your account to continue.</p>
+          <p className="mt-1 text-sm text-zinc-400">Log in to your account to continue.</p>
 
           {!isSupabaseConfigured && (
             <div className="mt-6">
@@ -108,7 +108,7 @@ export default function LoginPage() {
                 <button
                   type="button"
                   onClick={() => setShow((s) => !s)}
-                  className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-zinc-400 hover:text-zinc-700"
+                  className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-zinc-500 hover:text-white"
                   aria-label={show ? 'Hide password' : 'Show password'}
                 >
                   {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -123,7 +123,7 @@ export default function LoginPage() {
             </Button>
           </form>
 
-          <p className="mt-8 flex items-center justify-center gap-2 text-xs text-zinc-400">
+          <p className="mt-8 flex items-center justify-center gap-2 text-xs text-zinc-500">
             <LockKeyhole className="h-3.5 w-3.5" /> Accounts are created by the owner.
           </p>
         </div>

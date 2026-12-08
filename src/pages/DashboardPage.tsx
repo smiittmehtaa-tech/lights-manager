@@ -1,19 +1,20 @@
 import {
   ArrowRight,
-  CheckCircle2,
-  Circle,
-  IndianRupee,
+  FileSpreadsheet,
   Package,
   ReceiptIndianRupee,
-  TrendingUp,
+  Search,
+  Ship,
+  Store,
   Wallet,
+  Warehouse,
   type LucideIcon,
 } from 'lucide-react'
-import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { Badge, Card, cx } from '../components/ui'
+import { useEffect, useState, type FormEvent } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { Card, cx } from '../components/ui'
 import { useAuth } from '../lib/auth'
-import { formatDate, todayISO } from '../lib/format'
+import { formatDate, formatNumber, todayISO } from '../lib/format'
 import { supabase } from '../lib/supabase'
 
 function greeting() {
@@ -22,208 +23,170 @@ function greeting() {
   )
   return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'
 }
-
 function weekday() {
   return new Intl.DateTimeFormat('en-IN', { weekday: 'long', timeZone: 'Asia/Kolkata' }).format(new Date())
 }
 
-function Stat({
+/** One big, easy-to-press button on the home screen. */
+function Tile({
+  to,
   icon: Icon,
-  label,
-  value,
-  note,
-  highlight,
-  wide,
+  title,
+  text,
+  tone = 'plain',
+  soon,
 }: {
-  wide?: boolean
+  to: string
   icon: LucideIcon
-  label: string
-  value: string
-  note: string
-  highlight?: boolean
-}) {
-  return (
-    <div
-      className={cx(
-        'relative overflow-hidden rounded-2xl p-4 ring-1 sm:p-5',
-        highlight ? 'col-span-2 bg-ink text-white ring-ink xl:col-span-1' : 'bg-white ring-zinc-200/70',
-        wide && 'col-span-2 xl:col-span-1',
-      )}
-    >
-      {highlight && <div className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-brand-500/30 blur-2xl" />}
-      <div className="relative flex items-center justify-between">
-        <span className={cx('text-xs sm:text-sm', highlight ? 'text-zinc-300' : 'text-zinc-500')}>{label}</span>
-        <span
-          className={cx(
-            'flex h-8 w-8 items-center justify-center rounded-xl sm:h-9 sm:w-9',
-            highlight ? 'bg-brand-500 text-white' : 'bg-zinc-100 text-zinc-600',
-          )}
-        >
-          <Icon className="h-[18px] w-[18px]" />
-        </span>
-      </div>
-      <p className="tabular relative mt-3 text-2xl font-semibold tracking-tight sm:mt-4 sm:text-3xl">{value}</p>
-      <p className={cx('relative mt-1 text-xs', highlight ? 'text-zinc-400' : 'text-zinc-400')}>{note}</p>
-    </div>
-  )
-}
-
-interface Step {
-  done: boolean
   title: string
   text: string
-  to?: string
+  tone?: 'red' | 'plain'
   soon?: boolean
+}) {
+  return (
+    <Link
+      to={to}
+      className={cx(
+        'group relative flex min-h-36 flex-col justify-between overflow-hidden rounded-3xl p-5 ring-1 transition-all active:scale-[0.98]',
+        tone === 'red'
+          ? 'bg-gradient-to-br from-brand-500 to-brand-800 text-white ring-brand-400/30 hover:brightness-110'
+          : 'bg-zinc-900/80 ring-white/[0.07] hover:bg-zinc-800/80 hover:ring-white/15',
+      )}
+    >
+      {tone === 'red' && <div className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-white/10 blur-2xl" />}
+      <span
+        className={cx(
+          'flex h-12 w-12 items-center justify-center rounded-2xl',
+          tone === 'red' ? 'bg-white/15' : 'bg-brand-500/15 text-brand-400',
+        )}
+      >
+        <Icon className="h-6 w-6" />
+      </span>
+      <span className="relative mt-4 block">
+        <span className="flex items-center gap-2 text-lg font-semibold">
+          {title}
+          {soon ? (
+            <span className="rounded-md bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-zinc-300">
+              Soon
+            </span>
+          ) : (
+            <ArrowRight className="h-4 w-4 opacity-0 transition-all group-hover:translate-x-0.5 group-hover:opacity-70" />
+          )}
+        </span>
+        <span className={cx('block text-sm', tone === 'red' ? 'text-white/75' : 'text-zinc-400')}>{text}</span>
+      </span>
+    </Link>
+  )
 }
 
-function Checklist({ steps }: { steps: Step[] }) {
-  const done = steps.filter((s) => s.done).length
-  return (
-    <Card>
-      <div className="flex items-center justify-between border-b border-zinc-100 px-5 py-4">
-        <div>
-          <h2 className="font-semibold">Getting started</h2>
-          <p className="text-sm text-zinc-500">
-            {done} of {steps.length} done
-          </p>
-        </div>
-        <div className="h-2 w-28 overflow-hidden rounded-full bg-zinc-100">
-          <div className="h-full rounded-full bg-brand-500" style={{ width: `${(done / steps.length) * 100}%` }} />
-        </div>
-      </div>
-      <ul className="divide-y divide-zinc-100">
-        {steps.map((s) => {
-          const inner = (
-            <>
-              {s.done ? (
-                <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-500" />
-              ) : (
-                <Circle className="h-5 w-5 shrink-0 text-zinc-300" />
-              )}
-              <span className="min-w-0 flex-1">
-                <span className={cx('block text-sm font-medium', s.done ? 'text-zinc-400 line-through' : 'text-zinc-900')}>
-                  {s.title}
-                </span>
-                <span className="block text-xs text-zinc-500">{s.text}</span>
-              </span>
-              {s.soon ? (
-                <Badge>Soon</Badge>
-              ) : (
-                !s.done && s.to && <ArrowRight className="h-4 w-4 text-zinc-400 transition-transform group-hover:translate-x-0.5" />
-              )}
-            </>
-          )
-          return (
-            <li key={s.title}>
-              {s.to && !s.done && !s.soon ? (
-                <Link to={s.to} className="group flex items-center gap-3 px-5 py-3.5 hover:bg-zinc-50">
-                  {inner}
-                </Link>
-              ) : (
-                <div className="flex items-center gap-3 px-5 py-3.5">{inner}</div>
-              )}
-            </li>
-          )
-        })}
-      </ul>
-    </Card>
-  )
+interface PlaceTotal {
+  location_id: string
+  location_name: string
+  kind: string
+  products: number
+  pieces: number
 }
 
 export default function DashboardPage() {
-  const { profile } = useAuth()
-  const [counts, setCounts] = useState<{ users: number; shops: number } | null>(null)
-  const isManager = profile?.role === 'owner' || profile?.role === 'admin'
+  const { profile, perms } = useAuth()
+  const navigate = useNavigate()
+  const [q, setQ] = useState('')
+  const [places, setPlaces] = useState<PlaceTotal[] | null>(null)
+  const [incoming, setIncoming] = useState<number | null>(null)
 
   useEffect(() => {
-    if (!supabase || !isManager) return
-    Promise.all([
-      supabase.from('profiles').select('id', { count: 'exact', head: true }),
-      supabase.from('locations').select('id', { count: 'exact', head: true }).eq('kind', 'shop'),
-    ]).then(([u, l]) => setCounts({ users: u.count ?? 0, shops: l.count ?? 0 }))
-  }, [isManager])
+    if (!supabase || !perms.stock) return
+    supabase.rpc('stock_summary').then(({ data }) => setPlaces((data as PlaceTotal[]) ?? []))
+    if (perms.manage) {
+      supabase
+        .from('import_batches')
+        .select('id', { count: 'exact', head: true })
+        .eq('status', 'incoming')
+        .then(({ count }) => setIncoming(count ?? 0))
+    }
+  }, [perms.stock, perms.manage])
 
   if (!profile) return null
   const firstName = (profile.full_name || profile.login || '').split(' ')[0]
 
-  const header = (
-    <div className="mb-8">
-      <p className="text-sm font-medium text-brand-600">
+  function search(e: FormEvent) {
+    e.preventDefault()
+    if (q.trim()) navigate(`/price?q=${encodeURIComponent(q.trim())}`)
+  }
+
+  return (
+    <div className="animate-fade-up">
+      <p className="text-sm font-medium text-brand-400">
         {weekday()}, {formatDate(todayISO())}
       </p>
       <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">
         {greeting()}, {firstName} 👋
       </h1>
-    </div>
-  )
 
-  if (!isManager) {
-    return (
-      <div className="animate-fade-up">
-        {header}
-        <Card className="relative overflow-hidden p-6">
-          <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-brand-100 blur-2xl" />
-          <div className="relative">
-            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-500 text-white">
-              <ReceiptIndianRupee className="h-6 w-6" />
-            </span>
-            <h2 className="mt-4 text-lg font-semibold">Daily sales entry</h2>
-            <p className="mt-1 text-sm text-zinc-500">
-              Entering sales will be available here very soon.
-            </p>
+      {/* Big search: type a model number */}
+      <form onSubmit={search} className="relative mt-6">
+        <Search className="pointer-events-none absolute left-5 top-1/2 h-6 w-6 -translate-y-1/2 text-zinc-500" />
+        <input
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Type model number…"
+          autoCapitalize="characters"
+          autoCorrect="off"
+          spellCheck={false}
+          className="h-16 w-full rounded-2xl border-0 bg-zinc-900 pl-14 pr-28 text-lg text-white ring-1 ring-white/10 outline-none placeholder:text-zinc-500 focus:ring-2 focus:ring-brand-500"
+        />
+        <button
+          type="submit"
+          className="absolute right-2 top-2 bottom-2 rounded-xl bg-brand-500 px-5 font-semibold text-white hover:bg-brand-600"
+        >
+          Search
+        </button>
+      </form>
+
+      <div className="mt-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
+        <Tile to="/price" icon={Search} title="Check price" text="Landing, wholesale & shop prices" tone="red" />
+        <Tile to="/sales" icon={ReceiptIndianRupee} title="Enter sale" text="Daily sales of each shop" soon />
+        {perms.stock && <Tile to="/stock" icon={Warehouse} title="Stock" text="What is where" />}
+        {perms.manage && <Tile to="/import" icon={FileSpreadsheet} title="Import Excel" text="Vendor sheets & stock lists" />}
+        {perms.manage && (
+          <Tile
+            to="/shipments"
+            icon={Ship}
+            title="Shipments"
+            text={incoming ? `${incoming} on the way` : 'Imports & goods on the way'}
+          />
+        )}
+        {perms.manage && <Tile to="/products" icon={Package} title="Products" text="Edit any item & prices" />}
+        {perms.profit && <Tile to="/reports" icon={Wallet} title="Today’s profit" text="Per shop, per day" soon />}
+      </div>
+
+      {perms.stock && places && places.length > 0 && (
+        <Card className="mt-6">
+          <div className="flex items-center justify-between border-b border-white/[0.06] px-5 py-4">
+            <h2 className="font-semibold">Stock in each place</h2>
+            <Link to="/stock" className="text-sm text-brand-400 hover:text-brand-300">
+              Open stock →
+            </Link>
           </div>
-        </Card>
-      </div>
-    )
-  }
-
-  const steps: Step[] = [
-    { done: true, title: 'App online and database connected', text: 'Your website and Supabase are working.' },
-    { done: true, title: 'Owner account', text: 'You are logged in as the owner.' },
-    {
-      done: (counts?.shops ?? 0) > 0,
-      title: 'Add your shops',
-      text: 'Mumbai shops and other locations — in Settings.',
-      to: '/settings',
-    },
-    {
-      done: (counts?.users ?? 0) > 1,
-      title: 'Create logins for your team',
-      text: 'Admins and staff — in Users & logins.',
-      to: profile.role === 'owner' ? '/users' : undefined,
-    },
-    { done: false, title: 'Add vendors', text: 'Your suppliers in China.', soon: true },
-    { done: false, title: 'Import your first vendor Excel', text: 'Products and prices, kept per lot.', soon: true },
-    { done: false, title: 'Enter your first sale', text: 'Then see today’s profit here.', soon: true },
-  ]
-
-  return (
-    <div className="animate-fade-up">
-      {header}
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-        <Stat icon={Wallet} label="Today’s profit" value="₹ —" note="Shown once sales are entered" highlight />
-        <Stat icon={IndianRupee} label="Today’s sales" value="₹ —" note="Shown once sales are entered" />
-        <Stat icon={Package} label="Items sold today" value="—" note="Pieces and sets" />
-        <Stat wide icon={TrendingUp} label="This month’s profit" value="₹ —" note="From the 1st till today" />
-      </div>
-      <div className="mt-6 grid gap-6 xl:grid-cols-[1.4fr_1fr]">
-        <Checklist steps={steps} />
-        <Card className="p-5">
-          <h2 className="font-semibold">What’s coming next</h2>
-          <ol className="mt-4 space-y-3 text-sm">
-            {['Vendors', 'Excel import', 'Products & lot prices', 'Daily sales entry', 'Profit reports & Excel export', 'Full backup'].map(
-              (t, i) => (
-                <li key={t} className="flex items-center gap-3">
-                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-zinc-100 text-xs font-semibold text-zinc-600">
-                    {i + 2}
+          <ul className="grid divide-y divide-white/[0.06] sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-5">
+            {places.map((p) => (
+              <li key={p.location_id}>
+                <Link to={`/stock?place=${p.location_id}`} className="flex items-center gap-3 px-5 py-4 hover:bg-white/[0.03]">
+                  <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/[0.06] text-zinc-300">
+                    {p.kind === 'godown' ? <Warehouse className="h-5 w-5" /> : <Store className="h-5 w-5" />}
                   </span>
-                  {t}
-                </li>
-              ),
-            )}
-          </ol>
+                  <span>
+                    <span className="block font-medium">{p.location_name}</span>
+                    <span className="tabular block text-sm text-zinc-400">
+                      {formatNumber(p.pieces)} pcs · {formatNumber(p.products)} items
+                    </span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
         </Card>
-      </div>
+      )}
     </div>
   )
 }
