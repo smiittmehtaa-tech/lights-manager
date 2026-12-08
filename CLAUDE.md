@@ -7,7 +7,7 @@ Business web app for a **chandelier & lights import business in India**
 The owner is not a programmer: explain things simply, step by step, and
 tell them exactly what to click when they must do something themselves.
 
-**Status:** Plan written — waiting for owner approval before any app code.
+**Status:** Plan approved. Feature 0 (project setup) done. Next: Feature 1 (login and roles).
 
 ---
 

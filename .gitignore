@@ -1,0 +1,27 @@
+# dependencies and build output
+node_modules
+dist
+dev-dist
+*.tsbuildinfo
+
+# SECRETS — never commit
+.env
+.env.*
+!.env.example
+
+# BUSINESS DATA — never commit
+*.xlsx
+*.xls
+*.xlsm
+*.csv
+*.ods
+data/
+backups/
+
+# editor / OS
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea
+*.log
