@@ -115,6 +115,40 @@ Next: Feature 2 (vendors).
 
 ---
 
+## 1b. Business details and new requirements (DISCUSSION — not yet approved/built)
+
+### Locations (given by owner)
+| Name | Type | Notes |
+|---|---|---|
+| Mahavir | Shop | Main shop (uncle's). Build this FIRST. |
+| Ampere | Shop | Brother's shop |
+| Zest | Shop | Other shop |
+| Bhiwandi | Godown | Imports arrive here |
+| Mumbai godown | Godown | |
+
+### New requirements from the owner (to be written into the plan)
+- Priority: first the old/main shop (Mahavir) — current stock, goods that
+  arrived recently, and goods still on the way ("Incoming"). Other shops after.
+- Stock per godown and per shop is needed NOW (moved forward from Phase 2).
+- More than one Owner: the person who set it up is the **Main owner** (cannot be
+  removed); they can make uncle and brother Owners (see everything, all shops).
+- Roles and visibility: Owners see everything. Admin sees wholesale price and
+  stock/locations, NOT profit or landing. Staff see stock and where goods are,
+  NOT profit or cost prices. On/off switches in Settings for what each role sees.
+- Per shop: profit base = landing OR wholesale (e.g. main shop on landing,
+  brother's shop on wholesale because it buys at wholesale).
+- Per shop retail prices: Quote price = base + 60%, Final price = base + 40%
+  (percentages editable per shop with a slider).
+- Dark mode, very simple for an elderly user: big buttons — Check price
+  (landing first, then wholesale), Enter sale, Today's profit.
+- Daily sales with date selection; profit calculated automatically.
+- Backup: export everything to Excel incl. product images (ZIP). Reports export
+  to Excel AND PDF.
+- Excel import menu entry wanted visible.
+- Open questions: can staff see quote/final price? switches per role or per
+  person? selling below final price → warn or block? which shops use landing vs
+  wholesale (Zest?) and godown → shop transfers.
+
 ## 2. Tech stack and hosting
 
 - **React + Vite + TypeScript + Tailwind CSS.** Static site, no own server.
