@@ -1,19 +1,188 @@
-import { Link, Outlet } from 'react-router-dom'
+import { LogOut, Menu, UserRound } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
+import { roleLabel, useAuth } from '../lib/auth'
+import { navFor, type NavItem } from '../lib/nav'
+import { Logo } from './Logo'
+import { cx } from './ui'
+
+export function initials(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean)
+  return ((parts[0]?.[0] ?? '?') + (parts[1]?.[0] ?? '')).toUpperCase()
+}
+
+export function Avatar({ name, className }: { name: string; className?: string }) {
+  return (
+    <span
+      className={cx(
+        'inline-flex shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand-500 to-brand-700 font-semibold text-white',
+        className ?? 'h-9 w-9 text-sm',
+      )}
+    >
+      {initials(name)}
+    </span>
+  )
+}
+
+function SideLink({ item, onClick }: { item: NavItem; onClick?: () => void }) {
+  const Icon = item.icon
+  return (
+    <NavLink
+      to={item.to}
+      end={item.to === '/'}
+      onClick={onClick}
+      className={({ isActive }) =>
+        cx(
+          'group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors',
+          isActive ? 'bg-white/10 text-white' : 'text-zinc-400 hover:bg-white/5 hover:text-zinc-100',
+        )
+      }
+    >
+      {({ isActive }) => (
+        <>
+          <span
+            className={cx(
+              'absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-brand-500 transition-opacity',
+              isActive ? 'opacity-100' : 'opacity-0',
+            )}
+          />
+          <Icon className={cx('h-[18px] w-[18px]', isActive ? 'text-brand-400' : '')} />
+          <span className="flex-1">{item.label}</span>
+          {item.soon && (
+            <span className="rounded-md bg-white/5 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-zinc-500">
+              Soon
+            </span>
+          )}
+        </>
+      )}
+    </NavLink>
+  )
+}
+
+function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
+  const { profile, settings, signOut } = useAuth()
+  if (!profile) return null
+  const items = navFor(profile.role)
+  return (
+    <div className="flex h-full flex-col bg-ink">
+      <Link to="/" onClick={onNavigate} className="flex items-center gap-3 px-5 pt-6 pb-7">
+        <Logo className="h-11 w-11" />
+        <span className="leading-tight">
+          <span className="block text-[15px] font-semibold tracking-tight text-white">
+            {settings?.business_name ?? 'FL Lights'}
+          </span>
+          <span className="block text-xs text-zinc-500">Business Manager</span>
+        </span>
+      </Link>
+
+      <nav className="flex-1 space-y-1 overflow-y-auto px-3">
+        {items.map((i) => (
+          <SideLink key={i.to} item={i} onClick={onNavigate} />
+        ))}
+      </nav>
+
+      <div className="m-3 rounded-2xl bg-white/5 p-3">
+        <Link to="/account" onClick={onNavigate} className="flex items-center gap-3">
+          <Avatar name={profile.full_name || profile.login || '?'} />
+          <span className="min-w-0 flex-1 leading-tight">
+            <span className="block truncate text-sm font-medium text-white">{profile.full_name || profile.login}</span>
+            <span className="block text-xs text-zinc-400">{roleLabel[profile.role]}</span>
+          </span>
+        </Link>
+        <button
+          onClick={signOut}
+          className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl py-2 text-sm text-zinc-400 transition-colors hover:bg-white/5 hover:text-white"
+        >
+          <LogOut className="h-4 w-4" /> Log out
+        </button>
+      </div>
+    </div>
+  )
+}
 
 export default function Layout() {
+  const { profile } = useAuth()
+  const [drawer, setDrawer] = useState(false)
+  const location = useLocation()
+  useEffect(() => setDrawer(false), [location.pathname])
+  if (!profile) return null
+
+  const items = navFor(profile.role)
+  const current = items.find((i) => (i.to === '/' ? location.pathname === '/' : location.pathname.startsWith(i.to)))
+  const mobileItems = items.filter((i) => i.mobile)
+
   return (
-    <div className="min-h-dvh flex flex-col">
-      <header className="bg-amber-700 text-amber-50 shadow">
-        <div className="mx-auto max-w-6xl px-4 py-3 flex items-center gap-3">
-          <Link to="/" className="flex items-center gap-2 font-semibold text-lg">
-            <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" className="h-8 w-8 rounded-lg" />
-            Lights Manager
-          </Link>
+    <div className="min-h-dvh lg:pl-64">
+      {/* Desktop sidebar */}
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 lg:block">
+        <Sidebar />
+      </aside>
+
+      {/* Phone: slide-in menu */}
+      {drawer && (
+        <div className="fixed inset-0 z-40 lg:hidden">
+          <div className="absolute inset-0 bg-zinc-950/60" onClick={() => setDrawer(false)} />
+          <div className="animate-fade-up absolute inset-y-0 left-0 w-72 max-w-[85vw] shadow-2xl">
+            <Sidebar onNavigate={() => setDrawer(false)} />
+          </div>
         </div>
+      )}
+
+      {/* Phone: top bar */}
+      <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-zinc-200/70 bg-white/90 px-4 py-2.5 backdrop-blur lg:hidden">
+        <Logo className="h-9 w-9" />
+        <span className="flex-1 truncate font-semibold tracking-tight">{current?.label ?? 'FL Lights'}</span>
+        <Link to="/account" aria-label="My account">
+          <Avatar name={profile.full_name || profile.login || '?'} className="h-8 w-8 text-xs" />
+        </Link>
       </header>
-      <main className="flex-1 mx-auto w-full max-w-6xl px-4 py-6">
+
+      <main className="mx-auto w-full max-w-6xl px-4 pb-28 pt-6 sm:px-6 lg:px-10 lg:pb-12 lg:pt-10">
         <Outlet />
       </main>
+
+      {/* Phone: bottom bar */}
+      <nav className="safe-bottom fixed inset-x-0 bottom-0 z-20 border-t border-zinc-200/70 bg-white/95 backdrop-blur lg:hidden">
+        <div className="mx-auto flex max-w-md">
+          {mobileItems.map((i) => {
+            const Icon = i.icon
+            return (
+              <NavLink
+                key={i.to}
+                to={i.to}
+                end={i.to === '/'}
+                className={({ isActive }) =>
+                  cx(
+                    'flex flex-1 flex-col items-center gap-1 py-2.5 text-[11px] font-medium',
+                    isActive ? 'text-brand-600' : 'text-zinc-500',
+                  )
+                }
+              >
+                <Icon className="h-5 w-5" />
+                {i.label}
+              </NavLink>
+            )
+          })}
+          {profile.role === 'staff' && (
+            <NavLink
+              to="/account"
+              className={({ isActive }) =>
+                cx('flex flex-1 flex-col items-center gap-1 py-2.5 text-[11px] font-medium', isActive ? 'text-brand-600' : 'text-zinc-500')
+              }
+            >
+              <UserRound className="h-5 w-5" />
+              Account
+            </NavLink>
+          )}
+          <button
+            onClick={() => setDrawer(true)}
+            className="flex flex-1 flex-col items-center gap-1 py-2.5 text-[11px] font-medium text-zinc-500"
+          >
+            <Menu className="h-5 w-5" />
+            Menu
+          </button>
+        </div>
+      </nav>
     </div>
   )
 }

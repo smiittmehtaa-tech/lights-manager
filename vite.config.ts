@@ -13,21 +13,21 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
+      includeAssets: ['favicon.png', 'apple-touch-icon.png', 'brand/logo.png'],
       manifest: {
-        name: 'Lights Manager',
-        short_name: 'Lights',
+        name: 'FL Lights',
+        short_name: 'FL Lights',
         description: 'Imports, sales and profit for the lights business',
         lang: 'en-IN',
         start_url: base,
         scope: base,
         display: 'standalone',
-        background_color: '#fffbeb',
-        theme_color: '#b45309',
+        background_color: '#ffffff',
+        theme_color: '#141416',
         icons: [
           { src: 'pwa-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'pwa-512.png', sizes: '512x512', type: 'image/png' },
-          { src: 'pwa-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          { src: 'pwa-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
       workbox: {

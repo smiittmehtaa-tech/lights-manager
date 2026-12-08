@@ -1,13 +1,14 @@
 # Lights Manager — project guide
 
-Business web app for a **chandelier & lights import business in India**
+Business web app for **FL Lights**, a **chandelier & lights import business in India**
 (vendors in China → godown in Bhiwandi → other states and 2–3 Mumbai shops,
 ~3000 items). Main goal: **see exact profit, date-wise.**
 
 The owner is not a programmer: explain things simply, step by step, and
 tell them exactly what to click when they must do something themselves.
 
-**Status:** Plan approved. Feature 0 (project setup) done. Next: Feature 1 (login and roles).
+**Status:** Feature 0 (setup) and Feature 1 (login, roles, users, settings, FL Lights design) built.
+Next: Feature 2 (vendors).
 
 ---
 
@@ -63,17 +64,43 @@ tell them exactly what to click when they must do something themselves.
 ### Users and roles
 17. Three levels: **Owner** (exactly one account: the business owner) >
     **Admin** > **Staff**. No public sign-up.
-18. **Owner:** everything, plus: create/remove admins, change roles,
-    settings (GST, default profit basis), delete an import batch,
-    full backup export.
+18. **Owner = the main access; can do anything, all from inside the app**
+    (never needs to open Supabase for daily work). Owner-only: create
+    logins (admin or staff), edit anyone's name / username / role / shop,
+    set or reset anyone's password, switch logins on/off, delete logins,
+    settings (business name, GST, default profit basis), shops/locations,
+    delete an import batch, full backup export.
 19. **Admin:** vendors, Excel import, products and lots, edit lot costs,
-    all sales (edit/delete any), all reports and profit, create staff
-    accounts.
+    all sales (edit/delete any), all reports and profit. Admin can NOT
+    manage users, settings or locations.
 20. **Staff:** enter sales only. Can edit/delete **their own** entries **on
     the same day only**. Must **never** see RMB price, landing cost,
     wholesale price, profit or vendor names. This is enforced in the
     database (Row Level Security + safe functions), not only by hiding
     things in the screen.
+
+20a. **Passwords can never be shown** (they are stored scrambled by
+    Supabase — no secure system can show them). Instead the owner sets a
+    new password at any time; the app shows it once with Copy / Share on
+    WhatsApp buttons. Owner said "see anyone's password" — this is the
+    safe equivalent; do not store passwords in readable form anywhere.
+20b. Staff can log in with a simple **username** (e.g. `ramesh`) instead of
+    an email. Internally it becomes `ramesh@fl-lights.local` (never emailed).
+20c. A switched-off login cannot log in (banned in Supabase Auth) and gets
+    no data (RLS). Switching off is preferred over deleting.
+
+### Brand and design
+- Brand: **FL Lights**. Logo: `public/brand/logo.png` (round badge).
+  Colours: FL red `#ED1C24` (`brand-500`), grey `#A7A8AA` (`silver`),
+  black `#141416` (`ink`). Font: Inter.
+- Look: premium and clean — dark sidebar on PC, white top bar + bottom
+  tab bar on phones, white rounded cards on a light grey background, red
+  for main buttons and highlights. Reuse `src/components/ui.tsx`
+  (Button, Card, Field, Input, Select, Modal, Badge, Toggle, Segmented,
+  PageHeader, EmptyState, Alert) and `useToast()` — keep every new screen
+  in this same style.
+- The owner wants a very good-looking UI: check new screens in a browser
+  (phone and PC) before committing.
 
 ### Formats
 21. Money as ₹ with Indian grouping (₹1,00,000.00). Dates as DD-MM-YYYY.
@@ -91,8 +118,11 @@ tell them exactly what to click when they must do something themselves.
 ## 2. Tech stack and hosting
 
 - **React + Vite + TypeScript + Tailwind CSS.** Static site, no own server.
-- **Supabase**: Postgres database + Auth + Storage (+ one Edge Function for
-  creating user accounts, see Feature 1).
+- **Supabase**: Postgres database + Auth + Storage + one Edge Function,
+  `supabase/functions/admin-users/index.ts` (owner-only user management:
+  list, create, update, set_password, delete). Deployed from the Supabase
+  dashboard editor with "Verify JWT" OFF — the function checks the caller's
+  token and owner role itself.
 - **SheetJS (`xlsx`)** reads and writes Excel in the browser.
 - **GitHub repo:** `smiittmehtaa-tech/lights-manager` (PUBLIC).
 - **Hosting:** GitHub Pages at
@@ -124,8 +154,13 @@ tell them exactly what to click when they must do something themselves.
 The full SQL is in **`supabase/schema.sql`** (run once in the Supabase SQL
 Editor), then **`supabase/make-me-owner.sql`**. It was tested on Postgres 16
 with a Supabase stand-in: staff and logged-out users were checked to be
-blocked. Later changes go in new numbered files
-(`supabase/migrations/002_....sql`) and are listed here.
+blocked. Later changes go in new numbered files and are listed here:
+
+| File | What it does | Run? |
+|---|---|---|
+| `supabase/schema.sql` | everything for Phase 1 | ✅ run |
+| `supabase/make-me-owner.sql` | makes the owner's login the Owner | owner to run |
+| `supabase/migrations/002_owner_controls.sql` | only the owner edits profiles and locations; business name FL Lights | owner to run |
 
 ### Tables (Phase 1)
 | Table | What it holds | Who can read |
@@ -197,11 +232,11 @@ After each feature: explain how to test it, then commit once it works.
    Indian formatting helpers, GitHub Actions → Pages, `.gitignore`,
    `.env.example`.
 1. **Login and roles**: login screen (email or simple username for staff),
-   menu by role, Users screen. Owner creates admin/staff, admin creates
-   staff, reset password, deactivate. Accounts are created by a Supabase
-   Edge Function `admin-users`, which checks the caller's role and uses the
-   service key stored only inside Supabase. Settings screen (owner) and
-   Locations screen.
+   menu by role, Users screen (owner only): create admin/staff, edit, set
+   password, switch on/off, delete. Accounts are managed by the Supabase
+   Edge Function `admin-users`, which checks the caller is the owner and
+   uses the service key stored only inside Supabase. Settings screen
+   (owner) with shops/locations. My account (change own password). ✅ Built.
 2. **Vendors**: add/edit/deactivate.
 3. **Excel import**: pick vendor → upload → choose sheet → auto-detect header
    row → preview → column mapping (model no, name, description, category, RMB
@@ -222,7 +257,13 @@ After each feature: explain how to test it, then commit once it works.
 
 ### Code conventions
 - `src/lib/supabase.ts` (client), `src/lib/format.ts` (₹, dates, IST),
-  `src/lib/auth.tsx` (session + role), `src/pages/*`, `src/components/*`.
+  `src/lib/auth.tsx` (session, profile, settings, role), `src/lib/nav.ts`
+  (menu per role; `soon: true` for features not built yet),
+  `src/lib/adminUsers.ts` (calls the Edge Function), `src/lib/logins.ts`
+  (username ↔ email, password generator), `src/pages/*`, `src/components/*`.
+- UI check without a real database: build with
+  `VITE_SUPABASE_URL=https://mock.supabase.co` and intercept requests in
+  Playwright (see how Feature 1 was checked).
 - Reading more than 1000 rows from Supabase: page through with `.range()`.
 - Never compute cost or profit in the browser for saving. The database does it.
 - All screens must work on a phone (min width 360px) and a desktop.
@@ -233,16 +274,20 @@ After each feature: explain how to test it, then commit once it works.
 
 1. ✅ Created GitHub account `smiittmehtaa-tech` and repo `lights-manager`.
 2. ✅ Created Supabase account.
-3. Supabase: create a project (region **Mumbai / ap-south-1**), save the
-   database password somewhere safe.
-4. Supabase → SQL Editor: run `supabase/schema.sql`.
+3. ✅ Supabase project `lights-manager` created
+   (URL `https://ffldbvcrkmzwcjczbqax.supabase.co`).
+4. ✅ Supabase → SQL Editor: ran `supabase/schema.sql`.
 5. Supabase → Authentication → Sign In / Providers: turn **OFF "Allow new
    users to sign up"**.
 6. Supabase → Authentication → Users → Add user (your email + password,
    auto-confirm) → SQL Editor: run `supabase/make-me-owner.sql` with your email.
-7. GitHub repo → Settings → Secrets and variables → Actions: add
-   `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (from Supabase → Project
-   Settings → API).
-8. GitHub repo → Settings → Pages → Source: **GitHub Actions**.
-9. (Feature 1) Create the `admin-users` Edge Function in Supabase.
-   Claude will give exact steps.
+7. ✅ GitHub Actions secrets `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` added.
+8. ✅ GitHub Pages source = GitHub Actions. Site shows "Connected".
+9. SQL Editor: run `supabase/migrations/002_owner_controls.sql`.
+10. Edge Functions → Deploy a new function → Via Editor → name
+    `admin-users` → paste `supabase/functions/admin-users/index.ts` →
+    Deploy → in the function's settings turn **Verify JWT OFF** → Save.
+
+Note: Claude's cloud machine cannot open the website or Supabase
+(blocked by its network), and cannot set GitHub secrets. It CAN re-run
+GitHub Actions with `gh run rerun`.
