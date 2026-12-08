@@ -1,1 +1,1 @@
-# lights-manageR
+# lights-manager
