@@ -161,6 +161,9 @@ blocked. Later changes go in new numbered files and are listed here:
 | `supabase/schema.sql` | everything for Phase 1 | ✅ run |
 | `supabase/make-me-owner.sql` | makes the owner's login the Owner | owner to run |
 | `supabase/migrations/002_owner_controls.sql` | only the owner edits profiles and locations; business name FL Lights | owner to run |
+| `supabase/migrations/003_fix_profiles_and_grants.sql` | grants table rights to `authenticated`/`service_role` (new Supabase projects don't do it automatically), creates missing profiles, makes first login the Owner | owner to run |
+
+Lesson: new Supabase projects do NOT auto-grant table rights. Every migration that creates a table must also `grant select, insert, update, delete ... to authenticated` (RLS still protects rows).
 
 ### Tables (Phase 1)
 | Table | What it holds | Who can read |

@@ -28,15 +28,24 @@ function Splash() {
 }
 
 function Blocked() {
-  const { signOut } = useAuth()
+  const { signOut, profileError, session } = useAuth()
   return (
     <div className="flex min-h-dvh items-center justify-center bg-zinc-50 p-6">
       <div className="w-full max-w-sm rounded-3xl bg-white p-8 text-center shadow-sm ring-1 ring-zinc-200/70">
         <span className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-50 text-brand-600">
           <PowerOff className="h-7 w-7" />
         </span>
-        <h1 className="text-lg font-semibold">This account is switched off</h1>
+        <h1 className="text-lg font-semibold">
+          {profileError ? 'Your account could not be opened' : 'This account is switched off'}
+        </h1>
         <p className="mt-2 text-sm text-zinc-500">Please ask the owner to switch it on.</p>
+        {profileError && (
+          <p className="mt-4 rounded-xl bg-zinc-50 p-3 text-left font-mono text-xs break-all text-zinc-500 ring-1 ring-zinc-200">
+            {session?.user.email}
+            <br />
+            {profileError}
+          </p>
+        )}
         <Button variant="secondary" className="mt-6 w-full" icon={<LogOut className="h-4 w-4" />} onClick={signOut}>
           Log out
         </Button>

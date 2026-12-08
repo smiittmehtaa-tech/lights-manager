@@ -958,9 +958,14 @@ end $$;
 --     through the RLS rules and function checks above.
 -- ---------------------------------------------------------------------
 
+-- Newer Supabase projects don't grant these automatically.
+grant usage on schema public to authenticated, service_role;
+grant select, insert, update, delete on all tables in schema public to authenticated;
+grant all on all tables in schema public to service_role;
+grant usage, select on all sequences in schema public to authenticated, service_role;
 revoke all on all tables    in schema public from anon;
 revoke all on all functions in schema public from anon, public;
-grant  execute on all functions in schema public to authenticated;
+grant  execute on all functions in schema public to authenticated, service_role;
 -- trigger-only functions: nobody calls these directly
 revoke execute on function public.handle_new_user()       from authenticated;
 revoke execute on function public.guard_profile_update()  from authenticated;

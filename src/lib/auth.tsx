@@ -28,6 +28,8 @@ interface AuthState {
   settings: AppSettings | null
   /** true when logged in but the account is switched off / has no profile */
   blocked: boolean
+  /** technical reason when the profile could not be read */
+  profileError: string | null
   signIn: (login: string, password: string) => Promise<string | null>
   signOut: () => Promise<void>
   reloadProfile: () => Promise<void>
@@ -42,21 +44,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<Profile | null>(null)
   const [settings, setSettings] = useState<AppSettings | null>(null)
   const [blocked, setBlocked] = useState(false)
+  const [profileError, setProfileError] = useState<string | null>(null)
 
   const loadFor = useCallback(async (s: Session | null) => {
     if (!supabase || !s) {
       setProfile(null)
       setSettings(null)
       setBlocked(false)
+      setProfileError(null)
       return
     }
-    const [{ data: p }, { data: st }] = await Promise.all([
+    const [{ data: p, error: pErr }, { data: st }] = await Promise.all([
       supabase.from('profiles').select('*').eq('id', s.user.id).maybeSingle(),
       supabase.from('app_settings').select('*').eq('id', 1).maybeSingle(),
     ])
     setProfile((p as Profile) ?? null)
     setSettings((st as AppSettings) ?? null)
     setBlocked(!p || !(p as Profile).active)
+    setProfileError(pErr ? pErr.message : !p ? 'No profile found for this login.' : null)
   }, [])
 
   useEffect(() => {
@@ -118,7 +123,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ loading, session, profile, settings, blocked, signIn, signOut, reloadProfile, reloadSettings }}
+      value={{ loading, session, profile, settings, blocked, profileError, signIn, signOut, reloadProfile, reloadSettings }}
     >
       {children}
     </AuthContext.Provider>
