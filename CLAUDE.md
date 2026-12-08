@@ -151,6 +151,20 @@ Next: Feature 2 (vendors).
   shop↔shop, godown↔godown). Godowns can also SELL (e.g. outstation orders
   to Surat, Pune), so sales are recorded per location incl. godowns; a sale
   can note the customer's city.
+- Today's real process: vendor Excel is printed and the uncle writes landing
+  and wholesale prices by pen next to each model. Uncle's rule:
+  **Landing (₹/piece) = RMB price × "landed rate"** (₹ per 1 RMB for that
+  shipment, already including freight/duty/clearing), then
+  **Wholesale = Landing + a % he chooses**. App: at import, enter the landed
+  rate and a default wholesale % for the batch → app calculates both prices
+  for every row; any row's % or price can be changed. Plus a "Fill prices"
+  screen in the same order as the printed sheet (Enter → next box) for
+  manual corrections; empty prices are flagged "price missing".
+- Excel import: app lists ALL columns of any vendor file; owner chooses per
+  column where it goes (dropdown, incl. "Don't import"); app pre-guesses;
+  mapping remembered per vendor. Import types: current stock at a location /
+  goods arrived / goods on the way (Incoming). Big "Import from Excel" button
+  on the dashboard. Every product editable individually any time.
 - Open questions: can staff see quote/final price? switches per role or per
   person? selling below final price → warn or block? which shops use landing vs
   wholesale (Zest?) and godown → shop transfers.
