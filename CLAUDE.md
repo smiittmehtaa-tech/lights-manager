@@ -10,7 +10,7 @@ tell them exactly what to click when they must do something themselves.
 **Status:** Built: setup, login/roles/users, dark FL Lights design, Home,
 Check price, Vendors, Excel import (any column layout), Shipments + Fill
 prices, Products + lots + photos, Stock per place + Move goods, Settings
-(per-place pricing, who-can-see-what). Needs migration 004 run.
+(per-place pricing, who-can-see-what). Migration 004 run and admin-users redeployed (08-12-2026).
 Next: Sales entry, then Profit reports (Excel + PDF), then Backup.
 
 ---
@@ -250,7 +250,7 @@ blocked. Later changes go in new numbered files and are listed here:
 | `supabase/make-me-owner.sql` | makes the owner's login the Owner | owner to run |
 | `supabase/migrations/002_owner_controls.sql` | only the owner edits profiles and locations; business name FL Lights | owner to run |
 | `supabase/migrations/003_fix_profiles_and_grants.sql` | grants table rights to `authenticated`/`service_role` (new Supabase projects don't do it automatically), creates missing profiles, makes first login the Owner | ✅ run |
-| `supabase/migrations/004_stock_roles_pricing.sql` | many owners + main owner, `role_permissions` + `perm()`, the 5 places with profit base and quote/final %, shipments (incoming/received, landed rate, wholesale %), stock movements, transfers, `import_file`, `receive_batch`, `record_transfer`, `set_stock`, `stock_list`, `stock_summary`, `price_check`, updated sales/report functions | owner to run |
+| `supabase/migrations/004_stock_roles_pricing.sql` | many owners + main owner, `role_permissions` + `perm()`, the 5 places with profit base and quote/final %, shipments (incoming/received, landed rate, wholesale %), stock movements, transfers, `import_file`, `receive_batch`, `record_transfer`, `set_stock`, `stock_list`, `stock_summary`, `price_check`, updated sales/report functions | ✅ run |
 
 Lesson: new Supabase projects do NOT auto-grant table rights. Every migration that creates a table must also `grant select, insert, update, delete ... to authenticated` (RLS still protects rows).
 
@@ -380,8 +380,11 @@ After each feature: explain how to test it, then commit once it works.
 7. ✅ GitHub Actions secrets `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` added.
 8. ✅ GitHub Pages source = GitHub Actions. Site shows "Connected".
 9. ✅ SQL Editor: ran migrations 002 and 003.
-11. SQL Editor: run `supabase/migrations/004_stock_roles_pricing.sql`, then
-    re-deploy the `admin-users` Edge Function with the new code (Verify JWT OFF).
+11. ✅ Ran migration 004 (in 5 small parts from the phone) and re-deployed
+    `admin-users` (Verify JWT OFF). Note: an earlier copy was saved under the
+    random name `bright-function` — not used, can be deleted.
+    Tip: the owner often works from a phone; long SQL pasted on a phone gets
+    cut off. Give SQL in parts of ~6 KB, each safe to re-run.
 10. Edge Functions → Deploy a new function → Via Editor → name
     `admin-users` → paste `supabase/functions/admin-users/index.ts` →
     Deploy → in the function's settings turn **Verify JWT OFF** → Save.
