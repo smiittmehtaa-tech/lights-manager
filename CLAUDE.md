@@ -168,6 +168,14 @@ Next: Sales entry, then Profit reports (Excel + PDF), then Backup.
     until saved, same model typed twice adds up. Save = `import_file` with
     kind 'opening', status 'received' at that place. If the model already has
     stock there, a warning says the count ADDS; to replace use "Correct count".
+31. **Wholesale % is random per item** (uncle decides each one, e.g. 20% or
+    40%; no rule by price or type). It is written by pen on the printed
+    vendor Excel, then typed into the app by the owner every week or so, with
+    no outside help. So the Fill prices screen (`BatchPage`) is the main daily
+    tool: same row order as the printed sheet, Enter moves down the SAME
+    column, landing comes from the landed rate or an Excel Landing column.
+    Keep it fast for typing only the wholesale column. Do not plan features
+    that need Claude or a paid AI service to run.
 
 ## 1b. Business details and new requirements (now built unless noted)
 
