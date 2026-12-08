@@ -1,4 +1,5 @@
 import {
+  ClipboardList,
   ArrowRight,
   FileSpreadsheet,
   Package,
@@ -147,7 +148,8 @@ export default function DashboardPage() {
         <Tile to="/price" icon={Search} title="Check price" text="Landing, wholesale & shop prices" tone="red" />
         <Tile to="/sales" icon={ReceiptIndianRupee} title="Enter sale" text="Daily sales of each shop" soon />
         {perms.stock && <Tile to="/stock" icon={Warehouse} title="Stock" text="What is where" />}
-        {perms.manage && <Tile to="/import" icon={FileSpreadsheet} title="Import Excel" text="Vendor sheets & stock lists" />}
+        {perms.manage && <Tile to="/count" icon={ClipboardList} title="Count stock" text="Type what is in the shop now" />}
+        {perms.manage && <Tile to="/import" icon={FileSpreadsheet} title="Import Excel" text="Shipments & stock lists" />}
         {perms.manage && (
           <Tile
             to="/shipments"

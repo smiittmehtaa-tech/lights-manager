@@ -7,15 +7,14 @@ import {
   CheckCircle2,
   FileSpreadsheet,
   PackageCheck,
-  Plus,
   Ship,
   Upload,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useToast } from '../components/Toast'
-import { Alert, Badge, Button, Card, Field, Input, Segmented, Select, Spinner, cx } from '../components/ui'
-import { errorText, fetchLocations, fetchVendors, type Location, type Vendor } from '../lib/data'
+import { Alert, Badge, Button, Card, Field, Input, Select, Spinner, cx } from '../components/ui'
+import { errorText, fetchLocations, type Location } from '../lib/data'
 import {
   FIELDS,
   applySaved,
@@ -34,13 +33,12 @@ import {
 } from '../lib/excel'
 import { formatINR, formatNumber, todayISO } from '../lib/format'
 import { supabase } from '../lib/supabase'
-import { VendorModal } from './VendorsPage'
 
 type Kind = 'opening' | 'received' | 'incoming'
 
 const KINDS: { key: Kind; icon: typeof Boxes; title: string; text: string }[] = [
   { key: 'opening', icon: Boxes, title: 'Current stock', text: 'Items already in a shop or godown — e.g. Mahavir’s stock today.' },
-  { key: 'received', icon: PackageCheck, title: 'Goods arrived', text: 'A vendor shipment that has reached the godown or shop.' },
+  { key: 'received', icon: PackageCheck, title: 'Goods arrived', text: 'A shipment that has reached the godown or shop.' },
   { key: 'incoming', icon: Ship, title: 'Goods on the way', text: 'Ordered, not arrived yet. Becomes stock when you mark it arrived.' },
 ]
 
@@ -53,8 +51,6 @@ interface Built {
   photo_url: string | null
   rmb_price: number | null
   qty_pieces: number
-  pcs_per_set: number
-  price_basis: 'piece' | 'set'
   landing_per_piece: number | null
   wholesale_per_piece: number | null
   wholesale_pct: number | null
@@ -67,7 +63,20 @@ interface BuildResult {
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100
-const LOCAL_KEY = 'fl-import-map-opening'
+const LOCAL_KEY = 'fl-import-maps'
+
+type SavedMap = Partial<Record<FieldKey, string>>
+// Column choices are remembered in this browser, by the file's column names
+// (so each supplier's layout is recognised again), plus the last one used.
+const signature = (headers: string[]) => headers.map((h) => h.trim().toLowerCase()).join('|')
+function loadMaps(): { last?: SavedMap; by?: Record<string, SavedMap> } {
+  try {
+    const v = JSON.parse(localStorage.getItem(LOCAL_KEY) ?? 'null')
+    return v && typeof v === 'object' ? v : {}
+  } catch {
+    return {}
+  }
+}
 
 function Stepper({ step }: { step: number }) {
   const names = ['Type', 'Details', 'File', 'Columns', 'Check']
@@ -93,16 +102,13 @@ export default function ImportPage() {
   // step 1
   const [kind, setKind] = useState<Kind | null>(null)
   // step 2
-  const [vendors, setVendors] = useState<Vendor[]>([])
   const [locations, setLocations] = useState<Location[]>([])
-  const [vendorId, setVendorId] = useState('')
   const [locationId, setLocationId] = useState('')
   const [batchDate, setBatchDate] = useState(todayISO())
   const [expected, setExpected] = useState('')
   const [rate, setRate] = useState('')
   const [pct, setPct] = useState('')
   const [notes, setNotes] = useState('')
-  const [vendorModal, setVendorModal] = useState(false)
   // step 3
   const [file, setFile] = useState<File | null>(null)
   const [wb, setWb] = useState<Workbook | null>(null)
@@ -113,9 +119,6 @@ export default function ImportPage() {
   const fileInput = useRef<HTMLInputElement>(null)
   // step 4
   const [mapping, setMapping] = useState<Mapping>([])
-  const [priceBasis, setPriceBasis] = useState<'piece' | 'set'>('piece')
-  const [qtyBasis, setQtyBasis] = useState<'piece' | 'set'>('piece')
-  const [defaultPcs, setDefaultPcs] = useState('1')
   const [usedSaved, setUsedSaved] = useState(false)
   // step 5
   const [combineDupes, setCombineDupes] = useState(true)
@@ -125,7 +128,6 @@ export default function ImportPage() {
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    fetchVendors(true).then(setVendors)
     fetchLocations(true).then(setLocations)
   }, [])
 
@@ -159,30 +161,18 @@ export default function ImportPage() {
   }
 
   // When moving to the column step, use the saved mapping or guess.
-  async function prepareMapping() {
-    let saved: { map: Partial<Record<FieldKey, string>>; price_basis?: 'piece' | 'set'; qty_basis?: 'piece' | 'set'; pcs?: number } | null = null
-    if (!isOpening && vendorId) {
-      const { data } = await supabase!.from('vendor_import_mappings').select('*').eq('vendor_id', vendorId).maybeSingle()
-      if (data) saved = { map: data.column_map, price_basis: data.price_basis, qty_basis: data.qty_basis, pcs: data.default_pcs_per_set }
-    } else if (isOpening) {
-      try {
-        saved = JSON.parse(localStorage.getItem(LOCAL_KEY) ?? 'null')
-      } catch {
-        saved = null
-      }
-    }
-    if (saved) {
-      const m = applySaved(headers, saved.map)
+  function prepareMapping() {
+    const maps = loadMaps()
+    for (const saved of [maps.by?.[signature(headers)], maps.last]) {
+      if (!saved) continue
+      const m = applySaved(headers, saved).map((f) => (f === 'pcs_per_set' ? null : f))
       if (m.some(Boolean)) {
         setMapping(m)
-        setPriceBasis(saved.price_basis ?? 'piece')
-        setQtyBasis(saved.qty_basis ?? 'piece')
-        setDefaultPcs(String(saved.pcs ?? 1))
         setUsedSaved(true)
         return
       }
     }
-    const g = guessMapping(headers)
+    const g = guessMapping(headers).map((f) => (f === 'pcs_per_set' ? null : f))
     // an empty column (e.g. pictures pasted in Excel) holds no data: don't guess it
     g.forEach((f, i) => {
       if (f && dataRows.slice(0, 50).every((r) => cellText(r?.[i]) === '')) g[i] = null
@@ -205,7 +195,6 @@ export default function ImportPage() {
     const errors: BuildResult['errors'] = []
     const byKey = new Map<string, Built>()
     let combined = 0
-    const defPcs = Math.max(1, Math.round(Number(defaultPcs) || 1))
     if (c.model_no < 0) return { ok: [], errors: [], combined: 0 }
 
     dataRows.forEach((r, idx) => {
@@ -222,14 +211,12 @@ export default function ImportPage() {
         }
         return
       }
-      const pcsRaw = num('pcs_per_set')
       const qtyRaw = num('quantity')
       const rmbRaw = num('rmb_price')
       const landRaw = num('landing')
       const whlRaw = num('wholesale')
       const bad = (
         [
-          ['Pieces per set', pcsRaw],
           ['Quantity', qtyRaw],
           ['RMB price', rmbRaw],
           ['Landing price', landRaw],
@@ -240,14 +227,12 @@ export default function ImportPage() {
         errors.push({ row: rowNo, model, message: `${bad[0]} is not a valid number` })
         return
       }
-      const pcs = pcsRaw && pcsRaw >= 1 ? Math.round(pcsRaw) : defPcs
-      const perPiece = (v: number | null) => (v === null ? null : priceBasis === 'set' ? v / pcs : v)
-      const rmbPiece = perPiece(rmbRaw)
-      let landing = perPiece(landRaw)
-      if (landing === null && rmbPiece !== null && rateNum) landing = rmbPiece * rateNum
-      let wholesale = perPiece(whlRaw)
+      // every item is simply counted as 1 item (chandelier, set or anything else)
+      let landing = landRaw
+      if (landing === null && rmbRaw !== null && rateNum) landing = rmbRaw * rateNum
+      let wholesale = whlRaw
       if (wholesale === null && landing !== null && pctNum !== null) wholesale = landing * (1 + pctNum / 100)
-      const qty = qtyRaw === null ? 0 : Math.round(qtyBasis === 'set' ? qtyRaw * pcs : qtyRaw)
+      const qty = qtyRaw === null ? 0 : Math.round(qtyRaw)
 
       const extra: Record<string, string> = {}
       headers.forEach((h, i) => {
@@ -262,8 +247,6 @@ export default function ImportPage() {
         photo_url: txt('photo_url'),
         rmb_price: rmbRaw,
         qty_pieces: qty,
-        pcs_per_set: pcs,
-        price_basis: priceBasis,
         landing_per_piece: landing === null ? null : round2(landing),
         wholesale_per_piece: wholesale === null ? null : round2(wholesale),
         wholesale_pct: whlRaw === null && pctNum !== null ? pctNum : null,
@@ -282,7 +265,7 @@ export default function ImportPage() {
       out.push(item)
     })
     return { ok: out, errors, combined }
-  }, [dataRows, mapping, headers, headerRow, priceBasis, qtyBasis, defaultPcs, rateNum, pctNum, combineDupes])
+  }, [dataRows, mapping, headers, headerRow, rateNum, pctNum, combineDupes])
 
   // Which models already exist? (for the summary)
   useEffect(() => {
@@ -300,23 +283,12 @@ export default function ImportPage() {
     try {
       // remember the column choices for next time
       const savedMap = toSaved(headers, mapping)
-      if (isOpening) {
-        localStorage.setItem(LOCAL_KEY, JSON.stringify({ map: savedMap, price_basis: priceBasis, qty_basis: qtyBasis, pcs: Number(defaultPcs) || 1 }))
-      } else if (vendorId) {
-        await supabase!.from('vendor_import_mappings').upsert({
-          vendor_id: vendorId,
-          sheet_name: sheet,
-          header_row: headerRow + 1,
-          column_map: savedMap,
-          price_basis: priceBasis,
-          qty_basis: qtyBasis,
-          default_pcs_per_set: Math.max(1, Math.round(Number(defaultPcs) || 1)),
-        })
-      }
+      const maps = loadMaps()
+      localStorage.setItem(LOCAL_KEY, JSON.stringify({ last: savedMap, by: { ...maps.by, [signature(headers)]: savedMap } }))
       const { data, error } = await supabase!.rpc('import_file', {
         p_kind: isOpening ? 'opening' : 'purchase',
         p_status: kind === 'incoming' ? 'incoming' : 'received',
-        p_vendor_id: vendorId || null,
+        p_vendor_id: null,
         p_location_id: locationId || null,
         p_batch_date: batchDate || null,
         p_expected_date: expected || null,
@@ -333,8 +305,8 @@ export default function ImportPage() {
           photo_url: b.photo_url,
           rmb_price: b.rmb_price,
           qty_pieces: b.qty_pieces,
-          pcs_per_set: b.pcs_per_set,
-          price_basis: b.price_basis,
+          pcs_per_set: 1,
+          price_basis: 'piece',
           landing_per_piece: b.landing_per_piece,
           wholesale_per_piece: b.wholesale_per_piece,
           wholesale_pct: b.wholesale_pct,
@@ -368,9 +340,7 @@ export default function ImportPage() {
   const detailsError =
     kind !== 'incoming' && !locationId
       ? 'Choose where the goods are.'
-      : kind !== 'opening' && !vendorId
-        ? 'Choose the vendor.'
-        : rate.trim() && !(Number(rate) > 0)
+      : rate.trim() && !(Number(rate) > 0)
           ? 'Landed rate must be a number like 14.'
           : pct.trim() && !(Number(pct) >= 0)
             ? 'Wholesale % must be a number like 30.'
@@ -417,6 +387,10 @@ export default function ImportPage() {
       {step === 0 && (
         <div>
           <h2 className="mb-4 text-lg font-medium">What is in this Excel?</h2>
+          <Link to="/count" className="mb-4 flex items-center justify-between rounded-2xl bg-white/[0.04] px-4 py-3 text-sm ring-1 ring-white/[0.07] hover:bg-white/[0.07]">
+            <span>No Excel for the stock in your shop? <b className="text-zinc-100">Count it here</b></span>
+            <ArrowRight className="h-4 w-4 text-brand-400" />
+          </Link>
           <div className="grid gap-3 sm:grid-cols-3">
             {KINDS.map((k) => {
               const Icon = k.icon
@@ -449,30 +423,6 @@ export default function ImportPage() {
         <Card className="space-y-5 p-5 sm:p-6">
           <h2 className="text-lg font-medium">{KINDS.find((k) => k.key === kind)?.title}: details</h2>
           <div className="grid gap-5 sm:grid-cols-2">
-            {kind !== 'opening' ? (
-              <Field label="Vendor">
-                <div className="flex gap-2">
-                  <Select value={vendorId} onChange={(e) => setVendorId(e.target.value)} className="flex-1">
-                    <option value="">Choose vendor…</option>
-                    {vendors.map((v) => (
-                      <option key={v.id} value={v.id}>{v.name}</option>
-                    ))}
-                  </Select>
-                  <Button variant="secondary" icon={<Plus className="h-4 w-4" />} onClick={() => setVendorModal(true)}>
-                    New
-                  </Button>
-                </div>
-              </Field>
-            ) : (
-              <Field label="Vendor (optional)">
-                <Select value={vendorId} onChange={(e) => setVendorId(e.target.value)}>
-                  <option value="">No vendor / mixed</option>
-                  {vendors.map((v) => (
-                    <option key={v.id} value={v.id}>{v.name}</option>
-                  ))}
-                </Select>
-              </Field>
-            )}
             <Field label={kind === 'incoming' ? 'Will arrive at (optional)' : 'Where are the goods?'}>
               <Select value={locationId} onChange={(e) => setLocationId(e.target.value)}>
                 <option value="">{kind === 'incoming' ? 'Decide when it arrives' : 'Choose shop or godown…'}</option>
@@ -618,8 +568,8 @@ export default function ImportPage() {
             <Button variant="secondary" icon={<ArrowLeft className="h-4 w-4" />} onClick={() => setStep(1)}>Back</Button>
             <Button
               disabled={!wb || headers.length === 0}
-              onClick={async () => {
-                await prepareMapping()
+              onClick={() => {
+                prepareMapping()
                 setStep(3)
               }}
             >
@@ -635,7 +585,7 @@ export default function ImportPage() {
           <div>
             <h2 className="text-lg font-medium">Which column is which?</h2>
             <p className="mt-1 text-sm text-zinc-400">
-              {usedSaved ? 'We used your choices from last time for this vendor. ' : 'We made a first guess. '}
+              {usedSaved ? 'We used your choices from last time. ' : 'We made a first guess. '}
               Change any that are wrong. Columns set to “Don’t import” are kept as notes.
             </p>
           </div>
@@ -655,7 +605,7 @@ export default function ImportPage() {
                     className={mapping[i] ? 'ring-brand-500/50' : ''}
                   >
                     <option value="">Don’t import</option>
-                    {FIELDS.map((f) => (
+                    {FIELDS.filter((f) => f.key !== 'pcs_per_set').map((f) => (
                       <option key={f.key} value={f.key}>
                         {f.label}
                         {mapping.includes(f.key) && mapping[i] !== f.key ? ' (used)' : ''}
@@ -665,18 +615,6 @@ export default function ImportPage() {
                 </div>
               )
             })}
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-3">
-            <Field label="Prices in this file are per">
-              <Segmented value={priceBasis} onChange={setPriceBasis} options={[{ value: 'piece', label: 'Piece' }, { value: 'set', label: 'Set' }]} />
-            </Field>
-            <Field label="Quantity in this file is in">
-              <Segmented value={qtyBasis} onChange={setQtyBasis} options={[{ value: 'piece', label: 'Pieces' }, { value: 'set', label: 'Sets' }]} />
-            </Field>
-            <Field label="Pieces per set (if no column)">
-              <Input type="number" inputMode="numeric" min={1} value={defaultPcs} onChange={(e) => setDefaultPcs(e.target.value)} />
-            </Field>
           </div>
 
           {!hasModel && <Alert tone="amber">Please choose which column is the <b>Model number</b>.</Alert>}
@@ -736,7 +674,7 @@ export default function ImportPage() {
 
           <Card>
             <div className="border-b border-white/[0.06] px-4 py-3 text-sm text-zinc-400 sm:px-5">
-              Preview (first 50) — prices per piece in ₹
+              Preview (first 50) — prices in ₹
             </div>
             <div className="overflow-x-auto">
               <table className="min-w-full text-sm">
@@ -744,7 +682,7 @@ export default function ImportPage() {
                   <tr>
                     <th className="px-4 py-2 font-medium">Model</th>
                     <th className="px-3 py-2 font-medium">Name</th>
-                    <th className="px-3 py-2 text-right font-medium">Qty (pcs)</th>
+                    <th className="px-3 py-2 text-right font-medium">Qty</th>
                     <th className="px-3 py-2 text-right font-medium">RMB</th>
                     <th className="px-3 py-2 text-right font-medium">Landing</th>
                     <th className="px-4 py-2 text-right font-medium">Wholesale</th>
@@ -758,7 +696,7 @@ export default function ImportPage() {
                         {existing && !existing.has(normalizeModel(b.model_no)) && <Badge tone="green" className="ml-2">new</Badge>}
                       </td>
                       <td className="max-w-56 truncate px-3 py-2 text-zinc-400">{b.name ?? '—'}</td>
-                      <td className="tabular px-3 py-2 text-right">{formatNumber(b.qty_pieces)}{b.pcs_per_set > 1 && <span className="text-zinc-500"> ({b.pcs_per_set}/set)</span>}</td>
+                      <td className="tabular px-3 py-2 text-right">{formatNumber(b.qty_pieces)}</td>
                       <td className="tabular px-3 py-2 text-right text-zinc-400">{b.rmb_price ?? '—'}</td>
                       <td className="tabular px-3 py-2 text-right">{formatINR(b.landing_per_piece)}</td>
                       <td className="tabular px-4 py-2 text-right">{formatINR(b.wholesale_per_piece)}</td>
@@ -779,16 +717,6 @@ export default function ImportPage() {
         </div>
       )}
 
-      <VendorModal
-        open={vendorModal}
-        vendor={null}
-        onClose={() => setVendorModal(false)}
-        onSaved={(v) => {
-          setVendorModal(false)
-          setVendors((vs) => [...vs, v].sort((a, b) => a.name.localeCompare(b.name)))
-          setVendorId(v.id)
-        }}
-      />
     </div>
   )
 }

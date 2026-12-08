@@ -19,6 +19,7 @@ import ShipmentsPage from './pages/ShipmentsPage'
 import StockPage from './pages/StockPage'
 import UsersPage from './pages/UsersPage'
 import VendorsPage from './pages/VendorsPage'
+import CountPage from './pages/CountPage'
 
 /** Shows a page only when allowed (the database ALSO enforces this). */
 function Only({ perm, children }: { perm: keyof Perms; children: ReactNode }) {
@@ -75,12 +76,13 @@ export default function App() {
         <Route path="account" element={<AccountPage />} />
         <Route path="price" element={<PricePage />} />
         <Route path="stock" element={<Only perm="stock"><StockPage /></Only>} />
-        <Route path="sales" element={<ComingSoonPage title="Sales" text="Quick daily sales entry for every shop and godown — search model, pick lot, set or piece, quantity and price." />} />
+        <Route path="sales" element={<ComingSoonPage title="Sales" text="Quick daily sales entry for every shop and godown — search model, quantity and price." />} />
         <Route path="import" element={<Only perm="manage"><ImportPage /></Only>} />
         <Route path="shipments" element={<Only perm="manage"><ShipmentsPage /></Only>} />
         <Route path="shipments/:id" element={<Only perm="manage"><BatchPage /></Only>} />
         <Route path="products" element={<Only perm="manage"><ProductsPage /></Only>} />
         <Route path="products/:id" element={<Only perm="manage"><ProductPage /></Only>} />
+        <Route path="count" element={<Only perm="manage"><CountPage /></Only>} />
         <Route path="vendors" element={<Only perm="manage"><VendorsPage /></Only>} />
         <Route path="reports" element={<Only perm="profit"><ComingSoonPage title="Profit reports" text="Profit by day, shop and product — with Excel and PDF export." /></Only>} />
         <Route path="users" element={<Only perm="manage"><UsersPage /></Only>} />

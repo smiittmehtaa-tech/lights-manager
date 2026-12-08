@@ -46,13 +46,13 @@ async function shrink(file: File): Promise<Blob> {
 }
 
 function LotModal({ lot, onClose, onSaved }: { lot: LotV | null; onClose: () => void; onSaved: () => void }) {
-  const [f, setF] = useState({ landing: '', wholesale: '', pct: '', pcs: '1' })
+  const [f, setF] = useState({ landing: '', wholesale: '', pct: '' })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   useEffect(() => {
     if (!lot) return
     const s = (n: number | null) => (n === null ? '' : String(Math.round(Number(n) * 100) / 100))
-    setF({ landing: s(lot.landing_cost_per_piece), wholesale: s(lot.wholesale_price_per_piece), pct: s(lot.wholesale_pct), pcs: String(lot.pcs_per_set) })
+    setF({ landing: s(lot.landing_cost_per_piece), wholesale: s(lot.wholesale_price_per_piece), pct: s(lot.wholesale_pct) })
     setError(null)
   }, [lot])
   const n = (s: string) => (s.trim() === '' ? null : Number(s))
@@ -69,12 +69,10 @@ function LotModal({ lot, onClose, onSaved }: { lot: LotV | null; onClose: () => 
   async function save() {
     const vals = [f.landing, f.wholesale, f.pct].map(n)
     if (vals.some((v) => v !== null && !(v >= 0))) return setError('Prices must be numbers.')
-    const pcs = Math.round(Number(f.pcs))
-    if (!(pcs >= 1)) return setError('Pieces per set must be 1 or more.')
     setBusy(true)
     const { error } = await supabase!
       .from('purchase_lots')
-      .update({ landing_cost_per_piece: vals[0], wholesale_price_per_piece: vals[1], wholesale_pct: vals[2], pcs_per_set: pcs })
+      .update({ landing_cost_per_piece: vals[0], wholesale_price_per_piece: vals[1], wholesale_pct: vals[2] })
       .eq('id', lot!.id)
     setBusy(false)
     if (error) return setError(errorText(error))
@@ -94,14 +92,12 @@ function LotModal({ lot, onClose, onSaved }: { lot: LotV | null; onClose: () => 
     >
       <div className="space-y-4">
         <p className="text-sm text-zinc-400">
-          All prices are <b className="text-zinc-200">per piece</b>.
-          {lot?.rmb_cost_per_piece != null && <> RMB per piece: ¥{Math.round(Number(lot.rmb_cost_per_piece) * 100) / 100}.</>}
+          {lot?.rmb_cost_per_piece != null ? <>RMB price: ¥{Math.round(Number(lot.rmb_cost_per_piece) * 100) / 100}.</> : 'Type the prices for one item.'}
         </p>
         <div className="grid grid-cols-2 gap-4">
           <Field label="Landing price ₹"><Input type="number" inputMode="decimal" value={f.landing} onChange={(e) => setLanding(e.target.value)} /></Field>
           <Field label="Wholesale % above landing"><Input type="number" inputMode="decimal" value={f.pct} onChange={(e) => setPct(e.target.value)} /></Field>
           <Field label="Wholesale price ₹"><Input type="number" inputMode="decimal" value={f.wholesale} onChange={(e) => setF({ ...f, wholesale: e.target.value })} /></Field>
-          <Field label="Pieces per set"><Input type="number" inputMode="numeric" min={1} value={f.pcs} onChange={(e) => setF({ ...f, pcs: e.target.value })} /></Field>
         </div>
         <p className="text-xs text-zinc-500">Changing prices never changes profit of sales already saved.</p>
         {error && <Alert>{error}</Alert>}
@@ -189,19 +185,19 @@ function StockModal({
 }
 
 function AddStockModal({ open, product, locations, onClose, onSaved }: { open: boolean; product: Product; locations: Location[]; onClose: () => void; onSaved: () => void }) {
-  const [f, setF] = useState({ loc: '', qty: '', pcs: '1', landing: '', wholesale: '', date: todayISO() })
+  const [f, setF] = useState({ loc: '', qty: '', landing: '', wholesale: '', date: todayISO() })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   useEffect(() => {
     if (open) {
-      setF({ loc: locations[0]?.id ?? '', qty: '', pcs: '1', landing: '', wholesale: '', date: todayISO() })
+      setF({ loc: locations[0]?.id ?? '', qty: '', landing: '', wholesale: '', date: todayISO() })
       setError(null)
     }
   }, [open, locations])
   async function save() {
     const qty = Math.round(Number(f.qty))
     if (!f.loc) return setError('Choose the place.')
-    if (!(qty > 0)) return setError('Type how many pieces.')
+    if (!(qty > 0)) return setError('Type how many.')
     setBusy(true)
     const n = (s: string) => (s.trim() === '' ? null : Number(s))
     const { error } = await supabase!.rpc('import_file', {
@@ -220,7 +216,7 @@ function AddStockModal({ open, product, locations, onClose, onSaved }: { open: b
         {
           model_no: product.model_no,
           qty_pieces: qty,
-          pcs_per_set: Math.max(1, Math.round(Number(f.pcs) || 1)),
+          pcs_per_set: 1,
           price_basis: 'piece',
           landing_per_piece: n(f.landing),
           wholesale_per_piece: n(f.wholesale),
@@ -245,7 +241,7 @@ function AddStockModal({ open, product, locations, onClose, onSaved }: { open: b
       }
     >
       <div className="space-y-4">
-        <p className="text-sm text-zinc-400">For stock that is not in any Excel. It is saved as a new lot (opening stock).</p>
+        <p className="text-sm text-zinc-400">For stock that is not in any Excel. It is saved as a stock count.</p>
         <div className="grid grid-cols-2 gap-4">
           <Field label="Place">
             <Select value={f.loc} onChange={set('loc')}>
@@ -255,10 +251,9 @@ function AddStockModal({ open, product, locations, onClose, onSaved }: { open: b
             </Select>
           </Field>
           <Field label="Date"><Input type="date" value={f.date} max={todayISO()} onChange={set('date')} /></Field>
-          <Field label="Pieces"><Input type="number" inputMode="numeric" value={f.qty} onChange={set('qty')} autoFocus /></Field>
-          <Field label="Pieces per set"><Input type="number" inputMode="numeric" value={f.pcs} onChange={set('pcs')} /></Field>
-          <Field label="Landing ₹ / piece"><Input type="number" inputMode="decimal" value={f.landing} onChange={set('landing')} /></Field>
-          <Field label="Wholesale ₹ / piece"><Input type="number" inputMode="decimal" value={f.wholesale} onChange={set('wholesale')} /></Field>
+          <Field label="Quantity"><Input type="number" inputMode="numeric" value={f.qty} onChange={set('qty')} autoFocus /></Field>
+          <Field label="Landing ₹"><Input type="number" inputMode="decimal" value={f.landing} onChange={set('landing')} /></Field>
+          <Field label="Wholesale ₹"><Input type="number" inputMode="decimal" value={f.wholesale} onChange={set('wholesale')} /></Field>
         </div>
         {error && <Alert>{error}</Alert>}
       </div>

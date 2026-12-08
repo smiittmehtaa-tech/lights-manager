@@ -26,7 +26,8 @@ export interface Batch {
 }
 
 export const batchTitle = (b: Batch) =>
-  b.vendors?.name ?? (b.kind === 'opening' ? 'Opening stock' : 'No vendor')
+  b.file_name?.replace(/\.(xlsx|xlsm|xls|csv)$/i, '') ||
+  (b.kind === 'opening' ? 'Stock count' : b.status === 'incoming' ? 'Goods on the way' : 'Shipment')
 
 /** Ask where goods arrived, then add them to stock there. */
 export function ReceiveModal({ batch, onClose, onDone }: { batch: Batch | null; onClose: () => void; onDone: () => void }) {

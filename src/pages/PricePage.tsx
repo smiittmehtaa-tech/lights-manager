@@ -220,7 +220,7 @@ export default function PricePage() {
         )}
         {rows && rows.length === 0 && q.trim() && !loading && (
           <EmptyState icon={<Search className="h-6 w-6" />} title={`Nothing found for “${q.trim()}”`}>
-            Check the model number, or import the vendor’s Excel first.
+            Check the model number, or import the Excel or count the stock first.
           </EmptyState>
         )}
         {products.map(({ head, lots }) => (

@@ -8,7 +8,7 @@ The owner is not a programmer: explain things simply, step by step, and
 tell them exactly what to click when they must do something themselves.
 
 **Status:** Built: setup, login/roles/users, dark FL Lights design, Home,
-Check price, Vendors, Excel import (any column layout), Shipments + Fill
+Check price, Count stock, Excel import (any column layout), Shipments + Fill
 prices, Products + lots + photos, Stock per place + Move goods, Settings
 (per-place pricing, who-can-see-what). Migration 004 run and admin-users redeployed (08-12-2026).
 Next: Sales entry, then Profit reports (Excel + PDF), then Backup.
@@ -147,6 +147,28 @@ Next: Sales entry, then Profit reports (Excel + PDF), then Backup.
     Duplicate models in one file can be added together. Rows with bad
     numbers are skipped and listed.
 
+### Owner decisions 08-12-2026 (override older rules above where they differ)
+28. **No vendor names.** The owner does not want them: the app never asks
+    for a vendor (import sends `p_vendor_id: null`) and the Vendors menu is
+    gone (`/vendors` route still exists, hidden). Lots are labelled
+    "MODEL (Stock count, Mon YYYY)" or "MODEL (Shipment, Mon YYYY)"
+    (`lot_source`, migration 005); shipments are named by file name. Column
+    choices are remembered in the browser by the file's column names
+    (localStorage `fl-import-maps`), not per vendor. Rules 1, 6 and 27 about
+    vendors are replaced by this.
+29. **No set / pieces questions.** Files mix chandeliers, sets and other
+    things; every row is simply 1 item × quantity, prices per item
+    (`pcs_per_set` = 1, `price_basis` = 'piece' always). Never ask "pieces
+    per set" or "price per set/piece" anywhere. Rules 7–9 are replaced by
+    this (columns stay in the database, unused).
+30. **Current shop stock is counted in the app** (no Excel exists for it):
+    "Count stock" page (`/count`): choose place (default Mahavir) and date,
+    type model + how many (prices optional, filled from the last lot of a
+    known model), list kept on the device (localStorage `fl-count-draft`)
+    until saved, same model typed twice adds up. Save = `import_file` with
+    kind 'opening', status 'received' at that place. If the model already has
+    stock there, a warning says the count ADDS; to replace use "Correct count".
+
 ## 1b. Business details and new requirements (now built unless noted)
 
 ### Locations (given by owner)
@@ -250,6 +272,7 @@ blocked. Later changes go in new numbered files and are listed here:
 | `supabase/make-me-owner.sql` | makes the owner's login the Owner | owner to run |
 | `supabase/migrations/002_owner_controls.sql` | only the owner edits profiles and locations; business name FL Lights | owner to run |
 | `supabase/migrations/003_fix_profiles_and_grants.sql` | grants table rights to `authenticated`/`service_role` (new Supabase projects don't do it automatically), creates missing profiles, makes first login the Owner | ✅ run |
+| `supabase/migrations/005_no_vendor_labels.sql` | lot labels say "Stock count" / "Shipment" instead of vendor names | owner to run |
 | `supabase/migrations/004_stock_roles_pricing.sql` | many owners + main owner, `role_permissions` + `perm()`, the 5 places with profit base and quote/final %, shipments (incoming/received, landed rate, wholesale %), stock movements, transfers, `import_file`, `receive_batch`, `record_transfer`, `set_stock`, `stock_list`, `stock_summary`, `price_check`, updated sales/report functions | ✅ run |
 
 Lesson: new Supabase projects do NOT auto-grant table rights. Every migration that creates a table must also `grant select, insert, update, delete ... to authenticated` (RLS still protects rows).

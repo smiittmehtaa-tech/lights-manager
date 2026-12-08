@@ -197,7 +197,7 @@ export default function StockPage() {
   const [q, setQ] = useState('')
   const [items, setItems] = useState<StockItem[] | null>(null)
   const [moving, setMoving] = useState(false)
-  const [incoming, setIncoming] = useState<{ id: string; batch_date: string; expected_date: string | null; vendors: { name: string } | null; purchase_lots: { count: number }[] }[]>([])
+  const [incoming, setIncoming] = useState<{ id: string; batch_date: string; expected_date: string | null; file_name: string | null; purchase_lots: { count: number }[] }[]>([])
   const [transfers, setTransfers] = useState<Transfer[]>([])
 
   useEffect(() => {
@@ -217,7 +217,7 @@ export default function StockPage() {
   const loadOwner = useCallback(async () => {
     if (!perms.manage) return
     const [inc, tr] = await Promise.all([
-      supabase!.from('import_batches').select('id, batch_date, expected_date, vendors(name), purchase_lots(count)').eq('status', 'incoming').order('expected_date', { nullsFirst: false }),
+      supabase!.from('import_batches').select('id, batch_date, expected_date, file_name, purchase_lots(count)').eq('status', 'incoming').order('expected_date', { nullsFirst: false }),
       supabase!
         .from('stock_transfers')
         .select('id, transfer_date, notes, from:locations!stock_transfers_from_location_id_fkey(name), to:locations!stock_transfers_to_location_id_fkey(name), stock_transfer_items(qty_pieces)')
@@ -345,7 +345,7 @@ export default function StockPage() {
               <li key={b.id}>
                 <Link to={`/shipments/${b.id}`} className="flex items-center justify-between px-5 py-3 hover:bg-white/[0.03]">
                   <span>
-                    <span className="block font-medium">{b.vendors?.name ?? 'No vendor'}</span>
+                    <span className="block font-medium">{b.file_name?.replace(/\.(xlsx|xlsm|xls|csv)$/i, '') || 'Goods on the way'}</span>
                     <span className="text-sm text-zinc-400">{formatNumber(b.purchase_lots?.[0]?.count ?? 0)} items · ordered {formatDate(b.batch_date)}</span>
                   </span>
                   {b.expected_date && <Badge tone="amber">Expected {formatDate(b.expected_date)}</Badge>}

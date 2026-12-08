@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom'
 import {
   useEffect,
   type ButtonHTMLAttributes,
-  type InputHTMLAttributes,
+  type ComponentProps,
   type ReactNode,
   type SelectHTMLAttributes,
 } from 'react'
@@ -109,7 +109,7 @@ export function Field({
 const inputBase =
   'block w-full rounded-xl border-0 bg-black/30 px-3.5 py-2.5 text-zinc-50 ring-1 ring-inset ring-white/10 placeholder:text-zinc-500 transition-shadow outline-none focus:ring-2 focus:ring-brand-500 disabled:bg-white/5 disabled:text-zinc-400'
 
-export function Input({ className, ...rest }: InputHTMLAttributes<HTMLInputElement>) {
+export function Input({ className, ...rest }: ComponentProps<'input'>) {
   return <input {...rest} className={cx(inputBase, className)} />
 }
 
