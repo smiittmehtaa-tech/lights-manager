@@ -145,6 +145,12 @@ Next: Feature 2 (vendors).
 - Backup: export everything to Excel incl. product images (ZIP). Reports export
   to Excel AND PDF.
 - Excel import menu entry wanted visible.
+- Answers (owner): profit base (landing/wholesale) and quote/final % are set
+  by an Owner in Settings for EVERY location (shops and godowns) — nothing
+  hard-coded. Goods can move between ANY two locations (godown↔shop,
+  shop↔shop, godown↔godown). Godowns can also SELL (e.g. outstation orders
+  to Surat, Pune), so sales are recorded per location incl. godowns; a sale
+  can note the customer's city.
 - Open questions: can staff see quote/final price? switches per role or per
   person? selling below final price → warn or block? which shops use landing vs
   wholesale (Zest?) and godown → shop transfers.
