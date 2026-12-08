@@ -5,7 +5,7 @@
 
 update public.profiles
 set role = 'owner', active = true, full_name = 'Owner'
-where id = (select id from auth.users where email = 'smit@fllights.com');
+where id = (select id from auth.users where email = 'PUT-YOUR-EMAIL-HERE');
 
 -- You should see "1 row affected". If you see 0, the email is wrong.
 select full_name, login, role, active from public.profiles;
