@@ -280,7 +280,7 @@ blocked. Later changes go in new numbered files and are listed here:
 | `supabase/make-me-owner.sql` | makes the owner's login the Owner | owner to run |
 | `supabase/migrations/002_owner_controls.sql` | only the owner edits profiles and locations; business name FL Lights | owner to run |
 | `supabase/migrations/003_fix_profiles_and_grants.sql` | grants table rights to `authenticated`/`service_role` (new Supabase projects don't do it automatically), creates missing profiles, makes first login the Owner | ✅ run |
-| `supabase/migrations/005_no_vendor_labels.sql` | lot labels say "Stock count" / "Shipment" instead of vendor names | owner to run |
+| `supabase/migrations/005_no_vendor_labels.sql` | lot labels say "Stock count" / "Shipment" instead of vendor names | ✅ run (24-12-2026) |
 | `supabase/migrations/004_stock_roles_pricing.sql` | many owners + main owner, `role_permissions` + `perm()`, the 5 places with profit base and quote/final %, shipments (incoming/received, landed rate, wholesale %), stock movements, transfers, `import_file`, `receive_batch`, `record_transfer`, `set_stock`, `stock_list`, `stock_summary`, `price_check`, updated sales/report functions | ✅ run |
 
 Lesson: new Supabase projects do NOT auto-grant table rights. Every migration that creates a table must also `grant select, insert, update, delete ... to authenticated` (RLS still protects rows).
@@ -420,6 +420,11 @@ After each feature: explain how to test it, then commit once it works.
     `admin-users` → paste `supabase/functions/admin-users/index.ts` →
     Deploy → in the function's settings turn **Verify JWT OFF** → Save.
 
-Note: Claude's cloud machine cannot open the website or Supabase
-(blocked by its network), and cannot set GitHub secrets. It CAN re-run
+Note: since 24-12-2026 the owner has connected Supabase to Claude, so
+Claude runs migrations and deploys Edge Functions itself through the
+Supabase connector (project ref `ffldbvcrkmzwcjczbqax`); the owner no longer
+pastes SQL. This is the LIVE database: test on local Postgres first, still
+save every change as a numbered migration file, and ask the owner before
+anything that deletes or overwrites data. Claude's cloud machine cannot open
+the website directly (blocked by its network), and cannot set GitHub secrets. It CAN re-run
 GitHub Actions with `gh run rerun`.
