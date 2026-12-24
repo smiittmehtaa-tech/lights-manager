@@ -11,7 +11,7 @@ tell them exactly what to click when they must do something themselves.
 Check price, Count stock, Excel import (any column layout), Shipments + Fill
 prices, Products + lots + photos, Stock per place + Move goods, Settings
 (per-place pricing, who-can-see-what). Migration 004 run and admin-users redeployed (08-12-2026).
-Next: Sales entry, then Profit reports (Excel + PDF), then Backup.
+Sales entry, Profit (₹ and %, Excel + print/PDF) and easy stock editing built 24-12-2026 (migration 006). Next: Backup (Excel + photos ZIP).
 
 ---
 
@@ -177,6 +177,27 @@ Next: Sales entry, then Profit reports (Excel + PDF), then Backup.
     Keep it fast for typing only the wholesale column. Do not plan features
     that need Claude or a paid AI service to run.
 
+### Owner decisions 24-12-2026
+32. **Profit is always shown in ₹ AND %** together (`<Profit>` component).
+    **% = profit ÷ cost** (bought 100, sold 140 = 40%), the same way the
+    uncle adds his %. Sales whose cost is missing are left out of both.
+33. **Profit page** (`/reports`): "Profit made" (real sales: Today / Yesterday
+    / 7 days / month / dates, by shop, by item/day/shop/sale; base = shop's
+    setting, landing or wholesale; Excel and Print/PDF) and "Profit on each
+    item" (owners only: newest landing → wholesale and → final price, plus
+    what the stock cost). Home shows today's and this month's profit.
+34. **Sell page** (`/sales`): shop + date, search, quantity, price (final price
+    prefilled), add to bill, save. Default lot = oldest with stock IN THAT
+    SHOP. Selling more than the stock warns but is allowed. Live profit only
+    for people with the profit switch.
+35. **Quantity must be very big and first** in Check price and Stock.
+36. **Edit stock = one window**: every place with − number +
+    (`EditStockModal` → `set_product_stock`). Never ask the user for a lot;
+    the database takes from the oldest lot and adds to the newest.
+37. **Keep navigation simple.** Phone bar: Home, Price, Sell, Stock, More. Menu
+    groups: Every day / New goods / Setup. Plain words ("Sell", "Upload
+    Excel", "Uploads & prices", "All items"), no jargon.
+
 ## 1b. Business details and new requirements (now built unless noted)
 
 ### Locations (given by owner)
@@ -281,6 +302,7 @@ blocked. Later changes go in new numbered files and are listed here:
 | `supabase/migrations/002_owner_controls.sql` | only the owner edits profiles and locations; business name FL Lights | owner to run |
 | `supabase/migrations/003_fix_profiles_and_grants.sql` | grants table rights to `authenticated`/`service_role` (new Supabase projects don't do it automatically), creates missing profiles, makes first login the Owner | ✅ run |
 | `supabase/migrations/005_no_vendor_labels.sql` | lot labels say "Stock count" / "Shipment" instead of vendor names | ✅ run (24-12-2026) |
+| `supabase/migrations/006_sales_profit_easy_stock.sql` | `set_product_stock`, `search_lots_for_sale(query, shop)` with stock here/prices/cost, `report_lines`, `report_totals` and `report_grouped` with a profit base | ✅ run (24-12-2026) |
 | `supabase/migrations/004_stock_roles_pricing.sql` | many owners + main owner, `role_permissions` + `perm()`, the 5 places with profit base and quote/final %, shipments (incoming/received, landed rate, wholesale %), stock movements, transfers, `import_file`, `receive_batch`, `record_transfer`, `set_stock`, `stock_list`, `stock_summary`, `price_check`, updated sales/report functions | ✅ run |
 
 Lesson: new Supabase projects do NOT auto-grant table rights. Every migration that creates a table must also `grant select, insert, update, delete ... to authenticated` (RLS still protects rows).

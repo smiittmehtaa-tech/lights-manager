@@ -182,7 +182,7 @@ export default function BatchPage() {
   return (
     <div className="animate-fade-up pb-24">
       <Link to="/shipments" className="mb-3 inline-flex items-center gap-1.5 text-sm text-zinc-400 hover:text-white">
-        <ArrowLeft className="h-4 w-4" /> Shipments
+        <ArrowLeft className="h-4 w-4" /> Uploads & prices
       </Link>
       <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
         <div>
@@ -230,7 +230,7 @@ export default function BatchPage() {
 
       <Card>
         <div className="border-b border-white/[0.06] px-4 py-3 text-sm text-zinc-400 sm:px-5">
-          Same order as the Excel. Prices are <b className="text-zinc-200">per piece</b>. Press Enter to go to the next row.
+          Same order as the Excel. Press Enter to go to the next row.
         </div>
         <div className="overflow-x-auto">
           <table className="min-w-full text-sm">

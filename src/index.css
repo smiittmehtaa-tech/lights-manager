@@ -21,7 +21,7 @@
 /* Slightly bigger text everywhere — easier to read for everyone */
 html { font-size: 17px; color-scheme: dark; -webkit-tap-highlight-color: transparent; }
 body { font-feature-settings: "cv11", "ss01"; background: #0b0b0d; }
-input, select, textarea { font-size: 1rem; }
+@layer base { input, select, textarea { font-size: 1rem; } }
 select option { background: #18181b; color: #f4f4f5; }
 
 .tabular { font-variant-numeric: tabular-nums; }
@@ -30,6 +30,12 @@ select option { background: #18181b; color: #f4f4f5; }
 input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 input[type=number] { -moz-appearance: textfield; }
 input[type=range] { accent-color: #ed1c24; }
+
+/* Reports print black on white (also used for "Save as PDF") */
+@media print {
+  html { color-scheme: light; font-size: 12px; }
+  body { background: #fff; color: #000; }
+}
 
 @keyframes fade-up { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 .animate-fade-up { animation: fade-up .25s ease-out; }

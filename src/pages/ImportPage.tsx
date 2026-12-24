@@ -378,8 +378,8 @@ export default function ImportPage() {
   return (
     <div className="animate-fade-up mx-auto max-w-4xl">
       <div className="mb-5 flex items-center justify-between">
-        <h1 className="text-2xl font-semibold tracking-tight">Import Excel</h1>
-        <Link to="/shipments" className="text-sm text-zinc-400 hover:text-white">Past imports →</Link>
+        <h1 className="text-2xl font-semibold tracking-tight">Upload Excel</h1>
+        <Link to="/shipments" className="text-sm text-zinc-400 hover:text-white">Past uploads →</Link>
       </div>
       <Stepper step={step} />
 

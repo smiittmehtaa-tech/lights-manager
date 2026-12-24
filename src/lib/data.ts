@@ -81,3 +81,14 @@ export function errorText(e: unknown): string {
   if (e && typeof e === 'object' && 'message' in e) return String((e as { message: unknown }).message)
   return String(e)
 }
+
+/** The shop to start with: last one used here, else the person's own, else Mahavir. */
+const SHOP_KEY = 'fl-shop'
+export function pickShop(locations: Location[], own: string | null | undefined): string {
+  const has = (id: string | null | undefined) => !!id && locations.some((l) => l.id === id)
+  const last = localStorage.getItem(SHOP_KEY)
+  if (has(last)) return last!
+  if (has(own)) return own!
+  return (locations.find((l) => /mahavir/i.test(l.name)) ?? locations[0])?.id ?? ''
+}
+export const rememberShop = (id: string) => localStorage.setItem(SHOP_KEY, id)

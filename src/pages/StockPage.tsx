@@ -1,6 +1,7 @@
-import { ArrowRightLeft, Minus, Plus, Search, Ship, Store, Trash2, Warehouse } from 'lucide-react'
+import { ArrowRightLeft, Minus, Pencil, Plus, Search, Ship, Store, Trash2, Warehouse } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { EditStockModal } from '../components/EditStockModal'
 import { ProductPhoto } from '../components/ProductPhoto'
 import { useToast } from '../components/Toast'
 import { Alert, Badge, Button, Card, EmptyState, Field, IconButton, Input, Modal, Select, Spinner, cx } from '../components/ui'
@@ -23,10 +24,6 @@ interface StockItem {
   qty_pieces: number
   pcs_per_set: number
 }
-
-/** "pcs", or "3 sets + 2" for set items. */
-const unitText = (q: number, per: number) =>
-  per > 1 && q >= per ? `pcs · ${Math.floor(q / per)} set${Math.floor(q / per) === 1 ? '' : 's'}${q % per ? ` + ${q % per}` : ''}` : 'pcs'
 
 function MoveModal({ open, from: initialFrom, locations, onClose, onDone }: { open: boolean; from: string; locations: Location[]; onClose: () => void; onDone: () => void }) {
   const [from, setFrom] = useState('')
@@ -197,6 +194,7 @@ export default function StockPage() {
   const [q, setQ] = useState('')
   const [items, setItems] = useState<StockItem[] | null>(null)
   const [moving, setMoving] = useState(false)
+  const [editing, setEditing] = useState<{ product_id: string; model_no: string } | null>(null)
   const [incoming, setIncoming] = useState<{ id: string; batch_date: string; expected_date: string | null; file_name: string | null; purchase_lots: { count: number }[] }[]>([])
   const [transfers, setTransfers] = useState<Transfer[]>([])
 
@@ -260,7 +258,7 @@ export default function StockPage() {
       <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Stock</h1>
-          <p className="mt-1 text-zinc-400">{items ? `${formatNumber(groups.length)} products · ${formatNumber(totalPcs)} pcs` : 'What is where'}</p>
+          <p className="mt-1 text-zinc-400">{items ? `${formatNumber(groups.length)} items · ${formatNumber(totalPcs)} pieces` : 'What is where'}</p>
         </div>
         {perms.transfer && (
           <Button size="lg" icon={<ArrowRightLeft className="h-5 w-5" />} onClick={() => setMoving(true)}>Move goods</Button>
@@ -294,14 +292,14 @@ export default function StockPage() {
           <div className="flex justify-center py-14"><Spinner /></div>
         ) : groups.length === 0 ? (
           <EmptyState icon={<Warehouse className="h-6 w-6" />} title={q ? 'No match' : 'No stock here yet'}>
-            {q ? 'Try another search.' : perms.manage ? 'Import a stock list from Excel to begin.' : ''}
+            {q ? 'Try another search.' : perms.manage ? 'Upload an Excel or count the stock to begin.' : ''}
           </EmptyState>
         ) : (
           <ul className="divide-y divide-white/[0.06]">
             {groups.slice(0, 300).map((g) => {
               const inner = (
                 <>
-                  <ProductPhoto path={g.first.photo_path} link={g.first.photo_url} className="h-16 w-16" />
+                  <ProductPhoto path={g.first.photo_path} link={g.first.photo_url} className="hidden h-16 w-16 sm:flex" />
                   <div className="min-w-0 flex-1">
                     <p className="text-lg font-semibold">{g.first.model_no}</p>
                     {g.first.product_name && <p className="truncate text-sm text-zinc-400">{g.first.product_name}</p>}
@@ -313,18 +311,20 @@ export default function StockPage() {
                       ))}
                     </div>
                   </div>
-                  <div className="text-right">
-                    <p className="tabular text-xl font-semibold">{formatNumber(g.total)}</p>
-                    <p className="text-xs text-zinc-500">{unitText(g.total, g.first.pcs_per_set)}</p>
-                  </div>
+                  <p className={cx('tabular min-w-12 text-right text-4xl font-bold tracking-tight', g.total <= 0 && 'text-brand-400')}>{formatNumber(g.total)}</p>
                 </>
               )
               return (
-                <li key={g.first.product_id}>
-                  {perms.manage ? (
-                    <Link to={`/products/${g.first.product_id}`} className="flex items-center gap-4 px-4 py-3.5 hover:bg-white/[0.03] sm:px-5">{inner}</Link>
-                  ) : (
-                    <div className="flex items-center gap-4 px-4 py-3.5 sm:px-5">{inner}</div>
+                <li key={g.first.product_id} className="flex items-center pr-3 sm:pr-4">
+                  <Link to={`/price?q=${encodeURIComponent(g.first.model_no)}`} className="flex min-w-0 flex-1 items-center gap-3 py-3.5 pl-4 pr-3 hover:bg-white/[0.03] sm:gap-4 sm:pl-5">{inner}</Link>
+                  {perms.manage && (
+                    <button
+                      onClick={() => setEditing(g.first)}
+                      aria-label={`Edit stock of ${g.first.model_no}`}
+                      className="flex h-12 shrink-0 items-center gap-1.5 rounded-xl bg-white/[0.06] px-3.5 text-sm font-medium ring-1 ring-white/10 hover:bg-white/10"
+                    >
+                      <Pencil className="h-4 w-4" /> <span className="hidden sm:inline">Edit</span>
+                    </button>
                   )}
                 </li>
               )
@@ -378,6 +378,7 @@ export default function StockPage() {
         </Card>
       )}
 
+      <EditStockModal item={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load() }} />
       <MoveModal
         open={moving}
         from={place}

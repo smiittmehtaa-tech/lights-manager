@@ -1,21 +1,9 @@
-import {
-  ClipboardList,
-  ArrowRight,
-  FileSpreadsheet,
-  Package,
-  ReceiptIndianRupee,
-  Search,
-  Ship,
-  Store,
-  Wallet,
-  Warehouse,
-  type LucideIcon,
-} from 'lucide-react'
+import { ChevronRight, ClipboardList, FileSpreadsheet, IndianRupee, ReceiptIndianRupee, Search, Ship, Store, Warehouse, type LucideIcon } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Card, cx } from '../components/ui'
 import { useAuth } from '../lib/auth'
-import { formatDate, formatNumber, todayISO } from '../lib/format'
+import { formatDate, formatINR, formatNumber, formatPct, profitPct, todayISO } from '../lib/format'
 import { supabase } from '../lib/supabase'
 
 function greeting() {
@@ -28,54 +16,36 @@ function weekday() {
   return new Intl.DateTimeFormat('en-IN', { weekday: 'long', timeZone: 'Asia/Kolkata' }).format(new Date())
 }
 
-/** One big, easy-to-press button on the home screen. */
-function Tile({
-  to,
-  icon: Icon,
-  title,
-  text,
-  tone = 'plain',
-  soon,
-}: {
-  to: string
-  icon: LucideIcon
-  title: string
-  text: string
-  tone?: 'red' | 'plain'
-  soon?: boolean
-}) {
+/** One big button that says what it does. */
+function Tile({ to, icon: Icon, title, text }: { to: string; icon: LucideIcon; title: string; text: string }) {
   return (
-    <Link
-      to={to}
-      className={cx(
-        'group relative flex min-h-36 flex-col justify-between overflow-hidden rounded-3xl p-5 ring-1 transition-all active:scale-[0.98]',
-        tone === 'red'
-          ? 'bg-gradient-to-br from-brand-500 to-brand-800 text-white ring-brand-400/30 hover:brightness-110'
-          : 'bg-zinc-900/80 ring-white/[0.07] hover:bg-zinc-800/80 hover:ring-white/15',
-      )}
-    >
-      {tone === 'red' && <div className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-white/10 blur-2xl" />}
-      <span
-        className={cx(
-          'flex h-12 w-12 items-center justify-center rounded-2xl',
-          tone === 'red' ? 'bg-white/15' : 'bg-brand-500/15 text-brand-400',
-        )}
-      >
-        <Icon className="h-6 w-6" />
+    <Link to={to} className="flex items-center gap-4 rounded-2xl bg-zinc-900/80 p-4 ring-1 ring-white/[0.07] transition-colors hover:bg-zinc-800/80 active:scale-[0.99]">
+      <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white/[0.06] text-zinc-200"><Icon className="h-6 w-6" /></span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-lg font-semibold">{title}</span>
+        <span className="block text-sm text-zinc-400">{text}</span>
       </span>
-      <span className="relative mt-4 block">
-        <span className="flex items-center gap-2 text-lg font-semibold">
-          {title}
-          {soon ? (
-            <span className="rounded-md bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-zinc-300">
-              Soon
-            </span>
-          ) : (
-            <ArrowRight className="h-4 w-4 opacity-0 transition-all group-hover:translate-x-0.5 group-hover:opacity-70" />
-          )}
-        </span>
-        <span className={cx('block text-sm', tone === 'red' ? 'text-white/75' : 'text-zinc-400')}>{text}</span>
-      </span>
+      <ChevronRight className="h-5 w-5 shrink-0 text-zinc-600" />
+    </Link>
+  )
+}
+
+interface Totals { lines: number; pieces: number; net_amount: number; cost: number; profit: number; missing_lines: number }
+
+function ProfitCard({ title, t, to }: { title: string; t: Totals | null; to: string }) {
+  const pct = t ? profitPct(t.profit, t.cost) : null
+  const loss = !!t && Number(t.profit) < 0
+  return (
+    <Link to={to} className="block rounded-3xl bg-zinc-900/80 p-5 ring-1 ring-white/[0.07] hover:bg-zinc-800/80">
+      <p className="flex items-center justify-between font-medium text-zinc-300">{title} <ChevronRight className="h-5 w-5 text-zinc-600" /></p>
+      <p className={cx('tabular mt-2 flex flex-wrap items-baseline gap-x-3 font-bold tracking-tight', loss ? 'text-brand-400' : 'text-emerald-300')}>
+        <span className="text-4xl">{t ? formatINR(t.profit, true) : '…'}</span>
+        {pct !== null && <span className="text-2xl">{formatPct(pct)}</span>}
+      </p>
+      <p className="tabular mt-1 text-sm text-zinc-400">
+        {t && t.lines > 0 ? `Sold ${formatINR(t.net_amount, true)} · ${formatNumber(t.pieces)} pieces` : t ? 'No sales yet' : ''}
+      </p>
+      {t && t.missing_lines > 0 && <p className="mt-1 text-sm text-amber-300">{t.missing_lines} sold without a cost price, not counted</p>}
     </Link>
   )
 }
@@ -93,7 +63,10 @@ export default function DashboardPage() {
   const navigate = useNavigate()
   const [q, setQ] = useState('')
   const [places, setPlaces] = useState<PlaceTotal[] | null>(null)
-  const [incoming, setIncoming] = useState<number | null>(null)
+  const [incoming, setIncoming] = useState(0)
+  const [unpriced, setUnpriced] = useState(0)
+  const [today, setToday] = useState<Totals | null>(null)
+  const [month, setMonth] = useState<Totals | null>(null)
 
   useEffect(() => {
     if (!supabase || !perms.stock) return
@@ -104,8 +77,20 @@ export default function DashboardPage() {
         .select('id', { count: 'exact', head: true })
         .eq('status', 'incoming')
         .then(({ count }) => setIncoming(count ?? 0))
+      supabase
+        .from('purchase_lots')
+        .select('id', { count: 'exact', head: true })
+        .or('landing_cost_per_piece.is.null,wholesale_price_per_piece.is.null')
+        .then(({ count }) => setUnpriced(count ?? 0))
     }
   }, [perms.stock, perms.manage])
+  useEffect(() => {
+    if (!supabase || !perms.profit) return
+    const d = todayISO()
+    const get = (from: string) => supabase!.rpc('report_totals', { p_from: from, p_to: d }).then(({ data }) => (data as Totals[] | null)?.[0] ?? null)
+    get(d).then(setToday)
+    get(`${d.slice(0, 8)}01`).then(setMonth)
+  }, [perms.profit])
 
   if (!profile) return null
   const firstName = (profile.full_name || profile.login || '').split(' ')[0]
@@ -130,7 +115,7 @@ export default function DashboardPage() {
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Type model number…"
+          placeholder="Model number"
           autoCapitalize="characters"
           autoCorrect="off"
           spellCheck={false}
@@ -144,28 +129,44 @@ export default function DashboardPage() {
         </button>
       </form>
 
-      <div className="mt-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
-        <Tile to="/price" icon={Search} title="Check price" text="Landing, wholesale & shop prices" tone="red" />
-        <Tile to="/sales" icon={ReceiptIndianRupee} title="Enter sale" text="Daily sales of each shop" soon />
-        {perms.stock && <Tile to="/stock" icon={Warehouse} title="Stock" text="What is where" />}
-        {perms.manage && <Tile to="/count" icon={ClipboardList} title="Count stock" text="Type what is in the shop now" />}
-        {perms.manage && <Tile to="/import" icon={FileSpreadsheet} title="Import Excel" text="Shipments & stock lists" />}
-        {perms.manage && (
-          <Tile
-            to="/shipments"
-            icon={Ship}
-            title="Shipments"
-            text={incoming ? `${incoming} on the way` : 'Imports & goods on the way'}
-          />
-        )}
-        {perms.manage && <Tile to="/products" icon={Package} title="Products" text="Edit any item & prices" />}
-        {perms.profit && <Tile to="/reports" icon={Wallet} title="Today’s profit" text="Per shop, per day" soon />}
+      <div className="mt-3 grid grid-cols-2 gap-3">
+        <Link to="/sales" className="flex h-16 items-center justify-center gap-3 rounded-2xl bg-brand-500 text-xl font-semibold text-white hover:bg-brand-600 active:scale-[0.99]">
+          <ReceiptIndianRupee className="h-6 w-6" /> Sell
+        </Link>
+        <Link to={perms.stock ? '/stock' : '/price'} className="flex h-16 items-center justify-center gap-3 rounded-2xl bg-white/[0.08] text-xl font-semibold ring-1 ring-white/10 hover:bg-white/[0.12] active:scale-[0.99]">
+          {perms.stock ? <><Warehouse className="h-6 w-6" /> Stock</> : <><Search className="h-6 w-6" /> Price</>}
+        </Link>
       </div>
+
+      {perms.profit && (
+        <div className="mt-6 grid gap-3 sm:grid-cols-2">
+          <ProfitCard title="Today’s profit" t={today} to="/reports" />
+          <ProfitCard title="This month’s profit" t={month} to="/reports?period=month" />
+        </div>
+      )}
+
+      {(unpriced > 0 || incoming > 0) && (
+        <div className="mt-6 space-y-2">
+          <h2 className="font-semibold">To do</h2>
+          {unpriced > 0 && <Tile to="/shipments" icon={IndianRupee} title={`${formatNumber(unpriced)} item${unpriced === 1 ? '' : 's'} without a price`} text="Open the upload and fill landing and wholesale" />}
+          {incoming > 0 && <Tile to="/shipments?show=incoming" icon={Ship} title={`${formatNumber(incoming)} shipment${incoming === 1 ? '' : 's'} on the way`} text="Tap “Mark arrived” when the goods reach" />}
+        </div>
+      )}
+
+      {perms.manage && (
+        <div className="mt-6">
+          <h2 className="mb-2 font-semibold">New goods</h2>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Tile to="/import" icon={FileSpreadsheet} title="Upload Excel" text="New goods or a stock list" />
+            <Tile to="/count" icon={ClipboardList} title="Count stock" text="Type what is in the shop now" />
+          </div>
+        </div>
+      )}
 
       {perms.stock && places && places.length > 0 && (
         <Card className="mt-6">
           <div className="flex items-center justify-between border-b border-white/[0.06] px-5 py-4">
-            <h2 className="font-semibold">Stock in each place</h2>
+            <h2 className="font-semibold">Pieces in each place</h2>
             <Link to="/stock" className="text-sm text-brand-400 hover:text-brand-300">
               Open stock →
             </Link>
@@ -179,9 +180,7 @@ export default function DashboardPage() {
                   </span>
                   <span>
                     <span className="block font-medium">{p.location_name}</span>
-                    <span className="tabular block text-sm text-zinc-400">
-                      {formatNumber(p.pieces)} pcs · {formatNumber(p.products)} items
-                    </span>
+                    <span className="tabular block text-2xl font-bold">{formatNumber(p.pieces)}</span>
                   </span>
                 </Link>
               </li>

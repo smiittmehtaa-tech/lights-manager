@@ -85,3 +85,23 @@ export function formatMonthYear(isoDate: string | null | undefined): string {
   const [y, m] = isoDate.split('-')
   return `${MONTHS[Number(m) - 1]} ${y}`
 }
+
+/** Profit as % of cost ("bought at 100, sold at 140" = 40%). null when it can't be worked out. */
+export function profitPct(profit: number | null | undefined, cost: number | null | undefined): number | null {
+  if (profit === null || profit === undefined || cost === null || cost === undefined) return null
+  const c = Number(cost)
+  return c === 0 ? null : (Number(profit) / Math.abs(c)) * 100
+}
+
+/** 39.96 → "40%", 19.79 → "19.8%" */
+export function formatPct(value: number | null | undefined): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return '—'
+  return `${num.format(Math.round(value * 10) / 10)}%`
+}
+
+/** Move an ISO date by days. */
+export function addDays(iso: string, days: number): string {
+  const d = new Date(`${iso}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + days)
+  return d.toISOString().slice(0, 10)
+}

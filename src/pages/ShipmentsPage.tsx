@@ -1,6 +1,6 @@
 import { Boxes, FileSpreadsheet, PackageCheck, Plus, Ship } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useToast } from '../components/Toast'
 import { Alert, Badge, Button, Card, EmptyState, Field, Input, Modal, PageHeader, Segmented, Select, Spinner } from '../components/ui'
 import { errorText, fetchLocations, type Location } from '../lib/data'
@@ -85,7 +85,8 @@ export function ReceiveModal({ batch, onClose, onDone }: { batch: Batch | null; 
 export default function ShipmentsPage() {
   const toast = useToast()
   const navigate = useNavigate()
-  const [filter, setFilter] = useState<'all' | 'incoming' | 'received'>('all')
+  const [params] = useSearchParams()
+  const [filter, setFilter] = useState<'all' | 'incoming' | 'received'>(params.get('show') === 'incoming' ? 'incoming' : 'all')
   const [batches, setBatches] = useState<Batch[] | null>(null)
   const [receiving, setReceiving] = useState<Batch | null>(null)
 
@@ -108,9 +109,9 @@ export default function ShipmentsPage() {
   return (
     <div className="animate-fade-up">
       <PageHeader
-        title="Shipments"
-        subtitle="Every Excel you imported: stock lists, arrived goods and goods on the way."
-        actions={<Button icon={<Plus className="h-4 w-4" />} onClick={() => navigate('/import')}>Import Excel</Button>}
+        title="Uploads & prices"
+        subtitle="Every Excel you uploaded. Open one to fill its prices, or mark goods as arrived."
+        actions={<Button icon={<Plus className="h-4 w-4" />} onClick={() => navigate('/import')}>Upload Excel</Button>}
       />
       <div className="mb-4 max-w-md">
         <Segmented

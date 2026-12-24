@@ -14,31 +14,32 @@ import {
 } from 'lucide-react'
 import type { Perms } from './auth'
 
+export type NavGroup = 'Every day' | 'New goods' | 'Setup'
 export interface NavItem {
   to: string
   label: string
+  /** Short name for the phone's bottom bar (only items that have it are shown there) */
+  short?: string
   icon: LucideIcon
+  group: NavGroup
   show: (p: Perms) => boolean
-  /** Not built yet — shows a "Soon" badge */
-  soon?: boolean
-  /** Shown in the phone's bottom bar */
-  mobile?: boolean
 }
 
 const everyone = () => true
+const owner = (p: Perms) => p.manage
 
 export const NAV: NavItem[] = [
-  { to: '/', label: 'Home', icon: House, show: everyone, mobile: true },
-  { to: '/price', label: 'Check price', icon: Search, show: everyone, mobile: true },
-  { to: '/stock', label: 'Stock', icon: Warehouse, show: (p) => p.stock, mobile: true },
-  { to: '/sales', label: 'Sales', icon: ReceiptIndianRupee, show: everyone, soon: true },
-  { to: '/count', label: 'Count stock', icon: ClipboardList, show: (p) => p.manage },
-  { to: '/import', label: 'Import Excel', icon: FileSpreadsheet, show: (p) => p.manage },
-  { to: '/shipments', label: 'Shipments', icon: Ship, show: (p) => p.manage },
-  { to: '/products', label: 'Products', icon: Package, show: (p) => p.manage },
-  { to: '/reports', label: 'Profit reports', icon: ChartNoAxesColumnIncreasing, show: (p) => p.profit, soon: true },
-  { to: '/users', label: 'Users & logins', icon: UsersRound, show: (p) => p.manage },
-  { to: '/settings', label: 'Settings', icon: Settings, show: (p) => p.manage },
+  { to: '/', label: 'Home', short: 'Home', icon: House, group: 'Every day', show: everyone },
+  { to: '/price', label: 'Check price', short: 'Price', icon: Search, group: 'Every day', show: everyone },
+  { to: '/sales', label: 'Sell', short: 'Sell', icon: ReceiptIndianRupee, group: 'Every day', show: everyone },
+  { to: '/stock', label: 'Stock', short: 'Stock', icon: Warehouse, group: 'Every day', show: (p) => p.stock },
+  { to: '/reports', label: 'Profit', icon: ChartNoAxesColumnIncreasing, group: 'Every day', show: (p) => p.profit },
+  { to: '/import', label: 'Upload Excel', icon: FileSpreadsheet, group: 'New goods', show: owner },
+  { to: '/shipments', label: 'Uploads & prices', icon: Ship, group: 'New goods', show: owner },
+  { to: '/count', label: 'Count stock', icon: ClipboardList, group: 'New goods', show: owner },
+  { to: '/products', label: 'All items', icon: Package, group: 'New goods', show: owner },
+  { to: '/users', label: 'Users & logins', icon: UsersRound, group: 'Setup', show: owner },
+  { to: '/settings', label: 'Settings', icon: Settings, group: 'Setup', show: owner },
 ]
 
 export const navFor = (p: Perms) => NAV.filter((n) => n.show(p))

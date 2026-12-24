@@ -1,7 +1,9 @@
 import { ArrowLeft, Camera, Pencil, Plus, Save, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { EditStockModal } from '../components/EditStockModal'
 import { ProductPhoto } from '../components/ProductPhoto'
+import { Profit } from '../components/Profit'
 import { useToast } from '../components/Toast'
 import { Alert, Badge, Button, Card, Field, IconButton, Input, Modal, Select, Spinner, Toggle, cx } from '../components/ui'
 import { errorText, fetchLocations, type Location } from '../lib/data'
@@ -106,84 +108,6 @@ function LotModal({ lot, onClose, onSaved }: { lot: LotV | null; onClose: () => 
   )
 }
 
-function StockModal({
-  open,
-  lots,
-  locations,
-  preset,
-  onClose,
-  onSaved,
-}: {
-  open: boolean
-  lots: LotV[]
-  locations: Location[]
-  preset: { lot_id: string; location_id: string; qty: number } | null
-  onClose: () => void
-  onSaved: () => void
-}) {
-  const [lotId, setLotId] = useState('')
-  const [locId, setLocId] = useState('')
-  const [qty, setQty] = useState('')
-  const [notes, setNotes] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  useEffect(() => {
-    if (!open) return
-    setLotId(preset?.lot_id ?? lots.find((l) => l.batch_status === 'received')?.id ?? '')
-    setLocId(preset?.location_id ?? '')
-    setQty(preset ? String(preset.qty) : '')
-    setNotes('')
-    setError(null)
-  }, [open, preset, lots])
-  async function save() {
-    const q = Math.round(Number(qty))
-    if (!lotId || !locId) return setError('Choose the lot and the place.')
-    if (qty.trim() === '' || !(q >= 0)) return setError('Type the number of pieces counted (0 or more).')
-    setBusy(true)
-    const { error } = await supabase!.rpc('set_stock', { p_lot_id: lotId, p_location_id: locId, p_qty: q, p_notes: notes || 'Counted' })
-    setBusy(false)
-    if (error) return setError(errorText(error))
-    onSaved()
-  }
-  return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title="Correct stock count"
-      footer={
-        <>
-          <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button loading={busy} onClick={save}>Save</Button>
-        </>
-      }
-    >
-      <div className="space-y-4">
-        <Field label="Lot">
-          <Select value={lotId} onChange={(e) => setLotId(e.target.value)}>
-            <option value="">Choose…</option>
-            {lots.filter((l) => l.batch_status === 'received').map((l) => (
-              <option key={l.id} value={l.id}>{l.lot_label}</option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Place">
-          <Select value={locId} onChange={(e) => setLocId(e.target.value)}>
-            <option value="">Choose…</option>
-            {locations.map((l) => (
-              <option key={l.id} value={l.id}>{l.name}</option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Pieces actually there now">
-          <Input type="number" inputMode="numeric" min={0} value={qty} onChange={(e) => setQty(e.target.value)} />
-        </Field>
-        <Field label="Reason (optional)"><Input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. Counted on Sunday, 2 broken" /></Field>
-        {error && <Alert>{error}</Alert>}
-      </div>
-    </Modal>
-  )
-}
-
 function AddStockModal({ open, product, locations, onClose, onSaved }: { open: boolean; product: Product; locations: Location[]; onClose: () => void; onSaved: () => void }) {
   const [f, setF] = useState({ loc: '', qty: '', landing: '', wholesale: '', date: todayISO() })
   const [busy, setBusy] = useState(false)
@@ -232,7 +156,7 @@ function AddStockModal({ open, product, locations, onClose, onSaved }: { open: b
     <Modal
       open={open}
       onClose={onClose}
-      title="Add stock by hand"
+      title="New purchase by hand"
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
@@ -241,7 +165,7 @@ function AddStockModal({ open, product, locations, onClose, onSaved }: { open: b
       }
     >
       <div className="space-y-4">
-        <p className="text-sm text-zinc-400">For stock that is not in any Excel. It is saved as a stock count.</p>
+        <p className="text-sm text-zinc-400">New pieces with their own price, not in any Excel. To only fix a number, use “Edit stock”.</p>
         <div className="grid grid-cols-2 gap-4">
           <Field label="Place">
             <Select value={f.loc} onChange={set('loc')}>
@@ -273,7 +197,6 @@ export default function ProductPage() {
   const [uploading, setUploading] = useState(false)
   const [editLot, setEditLot] = useState<LotV | null>(null)
   const [stockOpen, setStockOpen] = useState(false)
-  const [stockPreset, setStockPreset] = useState<{ lot_id: string; location_id: string; qty: number } | null>(null)
   const [addOpen, setAddOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -349,13 +272,13 @@ export default function ProductPage() {
   return (
     <div className="animate-fade-up">
       <Link to="/products" className="mb-3 inline-flex items-center gap-1.5 text-sm text-zinc-400 hover:text-white">
-        <ArrowLeft className="h-4 w-4" /> Products
+        <ArrowLeft className="h-4 w-4" /> All items
       </Link>
 
       <div className="grid gap-5 lg:grid-cols-[18rem_1fr]">
         {/* Photo */}
         <Card className="p-4">
-          <ProductPhoto path={product.photo_path} link={product.photo_url} className="mx-auto aspect-square h-auto w-full max-w-56 lg:max-w-none" />
+          <ProductPhoto path={product.photo_path} link={product.photo_url} className={cx('mx-auto aspect-square h-auto w-full lg:max-w-none', product.photo_path || product.photo_url ? 'max-w-56' : 'max-w-24')} />
           <div className="mt-3 flex gap-2">
             <Button variant="secondary" className="flex-1" loading={uploading} icon={<Camera className="h-4 w-4" />} onClick={() => fileRef.current?.click()}>
               {product.photo_path ? 'Change photo' : 'Add photo'}
@@ -399,15 +322,12 @@ export default function ProductPage() {
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] px-4 py-3 sm:px-5">
           <div>
             <h2 className="font-semibold">Stock</h2>
-            <p className="text-sm text-zinc-400">
-              {formatNumber(totalStock)} pcs in stock{incoming ? ` · ${formatNumber(incoming)} on the way` : ''}
-            </p>
+            <p className="tabular text-4xl font-bold tracking-tight">{formatNumber(totalStock)}</p>
+            {incoming > 0 && <p className="text-sm text-amber-300">+ {formatNumber(incoming)} on the way</p>}
           </div>
-          <div className="flex gap-2">
-            <Button size="sm" variant="secondary" icon={<Pencil className="h-4 w-4" />} onClick={() => { setStockPreset(null); setStockOpen(true) }} disabled={!lots.some((l) => l.batch_status === 'received')}>
-              Correct count
-            </Button>
-            <Button size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => setAddOpen(true)}>Add stock</Button>
+          <div className="flex flex-wrap gap-2">
+            <Button size="lg" icon={<Pencil className="h-5 w-5" />} onClick={() => setStockOpen(true)}>Edit stock</Button>
+            <Button size="lg" variant="secondary" icon={<Plus className="h-5 w-5" />} onClick={() => setAddOpen(true)}>New purchase</Button>
           </div>
         </div>
         {stock.length === 0 ? (
@@ -420,10 +340,7 @@ export default function ProductPage() {
                   <span className="block font-medium">{s.location_name}</span>
                   <span className="block truncate text-xs text-zinc-500">{lotLabel(s.lot_id)}</span>
                 </span>
-                <span className={cx('tabular text-lg font-semibold', s.qty_pieces < 0 && 'text-brand-400')}>{formatNumber(s.qty_pieces)} pcs</span>
-                <IconButton label="Correct" onClick={() => { setStockPreset({ lot_id: s.lot_id, location_id: s.location_id, qty: s.qty_pieces }); setStockOpen(true) }}>
-                  <Pencil className="h-4 w-4" />
-                </IconButton>
+                <span className={cx('tabular text-2xl font-bold', s.qty_pieces < 0 && 'text-brand-400')}>{formatNumber(s.qty_pieces)}</span>
               </li>
             ))}
           </ul>
@@ -433,8 +350,8 @@ export default function ProductPage() {
       {/* Lots */}
       <Card className="mt-5">
         <div className="border-b border-white/[0.06] px-4 py-3 sm:px-5">
-          <h2 className="font-semibold">Purchases (lots) and prices</h2>
-          <p className="text-sm text-zinc-400">Each import is kept separately with its own prices. Old prices are never overwritten.</p>
+          <h2 className="font-semibold">Prices and profit</h2>
+          <p className="text-sm text-zinc-400">Each purchase keeps its own price.</p>
         </div>
         {lots.length === 0 ? (
           <p className="px-5 py-6 text-sm text-zinc-400">No purchases yet.</p>
@@ -458,7 +375,7 @@ export default function ProductPage() {
                     ['Bought', formatNumber(l.qty_imported_pieces), ''],
                     ['Stock', formatNumber(l.stock_pieces), ''],
                     ['Landing', l.landing_cost_per_piece === null ? 'missing' : formatINR(l.landing_cost_per_piece, true), l.landing_cost_per_piece === null ? 'text-amber-300' : ''],
-                    ['Wholesale', formatINR(l.wholesale_price_per_piece, true) + (l.wholesale_pct !== null ? ` (+${Number(l.wholesale_pct)}%)` : ''), ''],
+                    ['Wholesale', formatINR(l.wholesale_price_per_piece, true), ''],
                   ].map(([k, v, c]) => (
                     <div key={k} className="min-w-0 rounded-xl bg-white/[0.04] px-2.5 py-2">
                       <dt className="text-[11px] uppercase tracking-wide text-zinc-500">{k}</dt>
@@ -466,6 +383,11 @@ export default function ProductPage() {
                     </div>
                   ))}
                 </dl>
+                {l.landing_cost_per_piece !== null && l.wholesale_price_per_piece !== null && (
+                  <p className="mt-2 text-sm text-zinc-400">
+                    Profit at wholesale price: <Profit profit={Number(l.wholesale_price_per_piece) - Number(l.landing_cost_per_piece)} cost={Number(l.landing_cost_per_piece)} />
+                  </p>
+                )}
               </li>
             ))}
           </ul>
@@ -473,13 +395,10 @@ export default function ProductPage() {
       </Card>
 
       <LotModal lot={editLot} onClose={() => setEditLot(null)} onSaved={() => { setEditLot(null); toast.success('Prices saved'); load() }} />
-      <StockModal
-        open={stockOpen}
-        lots={lots}
-        locations={locations}
-        preset={stockPreset}
+      <EditStockModal
+        item={stockOpen ? { product_id: product.id, model_no: product.model_no } : null}
         onClose={() => setStockOpen(false)}
-        onSaved={() => { setStockOpen(false); toast.success('Stock corrected'); load() }}
+        onSaved={() => { setStockOpen(false); load() }}
       />
       <AddStockModal open={addOpen} product={product} locations={locations} onClose={() => setAddOpen(false)} onSaved={() => { setAddOpen(false); toast.success('Stock added'); load() }} />
     </div>

@@ -300,7 +300,7 @@ export default function CountPage() {
               ) : counted ? (
                 <span className="text-zinc-300">Already counted {formatNumber(counted.qty)} — this will add more.</span>
               ) : (
-                <span className="text-zinc-400"><Badge tone="amber">new model</Badge> It will be added to products.</span>
+                <span className="text-zinc-400"><Badge tone="amber">new model</Badge> It will be added to your items.</span>
               )}
             </p>
           )}
@@ -364,7 +364,7 @@ export default function CountPage() {
         <div className="mt-4">
           <Alert tone="amber">
             {already.length === 1 ? `${already[0].model_no} already has` : `${already.length} models already have`} stock at {place} in the app.
-            Saving will <b>add</b> to it. To replace a number instead, open the product and use “Correct count”.
+            Saving will <b>add</b> to it. To replace a number instead, use “Edit stock” on the Stock page.
           </Alert>
         </div>
       )}

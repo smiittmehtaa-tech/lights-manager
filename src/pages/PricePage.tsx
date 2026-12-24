@@ -1,9 +1,12 @@
-import { Pencil, Search, Ship, X } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Boxes, Pencil, ReceiptIndianRupee, Search, Ship, X } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { EditStockModal } from '../components/EditStockModal'
 import { ProductPhoto } from '../components/ProductPhoto'
-import { Badge, Card, EmptyState, Spinner, cx } from '../components/ui'
+import { Profit } from '../components/Profit'
+import { Badge, Button, Card, EmptyState, Spinner, cx } from '../components/ui'
 import { useAuth } from '../lib/auth'
+import { fetchLocations, type Location } from '../lib/data'
 import { formatDate, formatINR, formatNumber } from '../lib/format'
 import { supabase } from '../lib/supabase'
 
@@ -29,117 +32,160 @@ interface PriceRow {
   prices: { location_id: string; name: string; quote: number; final: number }[] | null
 }
 
-function PriceBox({ label, value, tone }: { label: string; value: number | null; tone: 'landing' | 'wholesale' }) {
+const plain = (s: string) => s.replace(/^.*?\(/, '').replace(/\)$/, '')
+
+function PriceBox({ label, value, tone, children }: { label: string; value: number | null; tone: 'red' | 'plain'; children?: ReactNode }) {
   return (
-    <div
-      className={cx(
-        'rounded-2xl px-4 py-3 ring-1',
-        tone === 'landing' ? 'bg-brand-500/10 ring-brand-500/25' : 'bg-white/[0.05] ring-white/10',
-      )}
-    >
-      <p className={cx('text-xs font-medium uppercase tracking-wide', tone === 'landing' ? 'text-brand-300' : 'text-zinc-400')}>
-        {label}
-      </p>
-      <p className="tabular mt-0.5 text-2xl font-semibold text-white sm:text-3xl">
+    <div className={cx('min-w-0 rounded-2xl px-4 py-3 ring-1', tone === 'red' ? 'bg-brand-500/10 ring-brand-500/25' : 'bg-white/[0.05] ring-white/10')}>
+      <p className={cx('text-sm font-medium', tone === 'red' ? 'text-brand-300' : 'text-zinc-400')}>{label}</p>
+      <p className="tabular mt-0.5 text-2xl font-bold text-white sm:text-3xl">
         {value == null ? <span className="text-base font-normal text-zinc-500">not set</span> : formatINR(value, true)}
       </p>
+      {children && <p className="mt-1 text-sm">{children}</p>}
     </div>
   )
 }
 
-function LotCard({ lot }: { lot: PriceRow }) {
+/** Prices of one purchase, with profit in ₹ and % next to every selling price. */
+function LotPrices({ lot, locations, title }: { lot: PriceRow; locations: Location[]; title: string }) {
   const { perms } = useAuth()
-  const showLanding = perms.landing
-  const showWholesale = perms.wholesale
+  const prices = lot.prices ?? []
+  // cost used by a shop: landing or wholesale, as set in Settings
+  const costAt = (id: string) => (locations.find((l) => l.id === id)?.profit_basis === 'wholesale' ? lot.wholesale : lot.landing)
+  const gain = (price: number, id: string) => {
+    const cost = costAt(id)
+    return perms.profit && cost != null ? <Profit profit={price - Number(cost)} cost={Number(cost)} /> : null
+  }
+  const same = prices.length > 0 && prices.every((p) => p.quote === prices[0].quote && p.final === prices[0].final && costAt(p.location_id) === costAt(prices[0].location_id))
   return (
-    <div className="rounded-2xl bg-black/20 p-4 ring-1 ring-white/[0.06]">
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        <span className="font-medium text-zinc-200">{lot.lot_label}</span>
-        {lot.batch_status === 'incoming' && (
-          <Badge tone="amber">
-            <Ship className="h-3 w-3" /> On the way
-          </Badge>
-        )}
-        {lot.pcs_per_set > 1 && <Badge>Set of {lot.pcs_per_set}</Badge>}
-        <span className="text-zinc-500">· {formatDate(lot.batch_date)}</span>
-      </div>
-
-      {(showLanding || showWholesale) && (
-        <div className={cx('mt-3 grid gap-3', showLanding && showWholesale ? 'grid-cols-2' : 'grid-cols-1')}>
-          {showLanding && <PriceBox label="Landing price" value={lot.landing} tone="landing" />}
-          {showWholesale && <PriceBox label="Wholesale price" value={lot.wholesale} tone="wholesale" />}
+    <div className="space-y-3">
+      <p className="flex flex-wrap items-center gap-2 text-sm text-zinc-400">
+        {title}
+        {lot.batch_status === 'incoming' && <Badge tone="amber"><Ship className="h-3 w-3" /> On the way</Badge>}
+      </p>
+      {(perms.landing || perms.wholesale) && (
+        <div className={cx('grid gap-3', perms.landing && perms.wholesale && 'grid-cols-2')}>
+          {perms.landing && (
+            <PriceBox label="Landing" value={lot.landing} tone="red">
+              {perms.rmb && lot.rmb_per_piece != null && <span className="text-zinc-400">RMB ¥{formatNumber(lot.rmb_per_piece)}</span>}
+            </PriceBox>
+          )}
+          {perms.wholesale && (
+            <PriceBox label="Wholesale" value={lot.wholesale} tone="plain">
+              {perms.profit && lot.landing != null && lot.wholesale != null && <Profit profit={lot.wholesale - lot.landing} cost={lot.landing} />}
+            </PriceBox>
+          )}
         </div>
       )}
-      {perms.rmb && lot.rmb_per_piece != null && (
-        <p className="mt-2 text-sm text-zinc-400">RMB ¥{formatNumber(lot.rmb_per_piece)} per piece</p>
-      )}
-      {lot.pcs_per_set > 1 && (showLanding || showWholesale) && (
-        <p className="mt-2 text-xs text-zinc-500">Prices are per piece. Full set = {lot.pcs_per_set} pieces.</p>
-      )}
-
-      {lot.prices && lot.prices.length > 0 && (
-        <div className="mt-4">
-          <p className="mb-2 text-xs font-medium uppercase tracking-wide text-zinc-500">Selling price per shop</p>
-          <div className="overflow-hidden rounded-xl ring-1 ring-white/[0.06]">
-            <table className="w-full text-sm">
-              <thead className="bg-white/[0.03] text-xs text-zinc-400">
-                <tr>
-                  <th className="px-3 py-2 text-left font-medium">Shop</th>
-                  <th className="px-3 py-2 text-right font-medium">Quote</th>
-                  <th className="px-3 py-2 text-right font-medium">Final</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/[0.05]">
-                {lot.prices.map((p) => (
-                  <tr key={p.location_id}>
-                    <td className="px-3 py-2 text-zinc-300">{p.name}</td>
-                    <td className="tabular px-3 py-2 text-right font-medium text-white">{formatINR(p.quote, true)}</td>
-                    <td className="tabular px-3 py-2 text-right font-semibold text-emerald-300">{formatINR(p.final, true)}</td>
-                  </tr>
+      {same ? (
+        <div className="grid grid-cols-2 gap-3">
+          <PriceBox label="Quote price" value={prices[0].quote} tone="plain">{gain(prices[0].quote, prices[0].location_id)}</PriceBox>
+          <PriceBox label="Final price" value={prices[0].final} tone="plain">{gain(prices[0].final, prices[0].location_id)}</PriceBox>
+        </div>
+      ) : prices.length > 0 && (
+        <ul className="divide-y divide-white/[0.06] rounded-2xl ring-1 ring-white/[0.08]">
+          {prices.map((p) => (
+            <li key={p.location_id} className="px-4 py-3">
+              <p className="mb-1 font-medium">{p.name}</p>
+              <div className="grid grid-cols-2 gap-3">
+                {([['Quote', p.quote], ['Final', p.final]] as const).map(([label, v]) => (
+                  <div key={label}>
+                    <p className="tabular"><span className="text-sm text-zinc-400">{label} </span><b className="text-lg">{formatINR(v, true)}</b></p>
+                    <p className="text-sm">{gain(v, p.location_id)}</p>
+                  </div>
                 ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      {perms.stock && (
-        <div className="mt-4">
-          <p className="mb-2 text-xs font-medium uppercase tracking-wide text-zinc-500">
-            Stock: <span className="text-zinc-200">{formatNumber(lot.stock_total ?? 0)} pcs</span>
-            {lot.incoming ? <span className="text-amber-300"> · {formatNumber(lot.incoming)} on the way</span> : null}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {(lot.stock ?? []).length === 0 && <span className="text-sm text-zinc-500">No stock anywhere</span>}
-            {(lot.stock ?? []).map((s) => (
-              <span
-                key={s.location_id}
-                className={cx(
-                  'tabular rounded-xl px-3 py-1.5 text-sm ring-1',
-                  s.qty < 0 ? 'bg-brand-500/10 text-brand-300 ring-brand-500/30' : 'bg-white/[0.05] text-zinc-200 ring-white/10',
-                )}
-              >
-                {s.name}: <b>{formatNumber(s.qty)}</b>
-              </span>
-            ))}
-          </div>
-        </div>
+              </div>
+            </li>
+          ))}
+        </ul>
       )}
     </div>
+  )
+}
+
+function ItemCard({ head, lots, locations, onEdit }: { head: PriceRow; lots: PriceRow[]; locations: Location[]; onEdit: () => void }) {
+  const { perms } = useAuth()
+  const [older, setOlder] = useState(false)
+  const total = lots.reduce((s, l) => s + (l.stock_total ?? 0), 0)
+  const coming = lots.reduce((s, l) => s + (l.incoming ?? 0), 0)
+  const places = new Map<string, { name: string; qty: number }>()
+  for (const s of lots.flatMap((l) => l.stock ?? [])) {
+    places.set(s.location_id, { name: s.name, qty: (places.get(s.location_id)?.qty ?? 0) + s.qty })
+  }
+  const label = (l: PriceRow) => `${plain(l.lot_label)} · ${formatDate(l.batch_date)}`
+  return (
+    <Card className="p-4 sm:p-6">
+      <div className="flex gap-4">
+        {(head.photo_path || head.photo_url) && <ProductPhoto path={head.photo_path} link={head.photo_url} className="h-20 w-20 sm:h-24 sm:w-24" />}
+        <div className="min-w-0 flex-1">
+          <p className="text-2xl font-bold tracking-tight break-words text-white">{head.model_no}</p>
+          {(head.product_name || head.category) && <p className="text-zinc-400">{[head.product_name, head.category].filter(Boolean).join(' · ')}</p>}
+        </div>
+      </div>
+
+      {perms.stock && (
+        <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3 rounded-2xl bg-white/[0.04] p-4 ring-1 ring-white/[0.08]">
+          <div>
+            <p className="text-sm font-medium text-zinc-400">In stock</p>
+            <p className={cx('tabular text-6xl leading-none font-extrabold tracking-tight', total > 0 ? 'text-emerald-300' : 'text-brand-400')}>{formatNumber(total)}</p>
+            {coming > 0 && <p className="mt-1.5 text-sm font-medium text-amber-300">+ {formatNumber(coming)} on the way</p>}
+          </div>
+          <ul className="min-w-40 flex-1 space-y-1">
+            {[...places.values()].filter((p) => p.qty !== 0).map((p) => (
+              <li key={p.name} className="flex items-baseline justify-between gap-3 text-lg">
+                <span className="text-zinc-300">{p.name}</span>
+                <b className={cx('tabular text-2xl', p.qty < 0 && 'text-brand-400')}>{formatNumber(p.qty)}</b>
+              </li>
+            ))}
+            {total === 0 && places.size === 0 && <li className="text-zinc-400">Not in any shop or godown</li>}
+          </ul>
+        </div>
+      )}
+
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Link to={`/sales?q=${encodeURIComponent(head.model_no)}`} className="flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-brand-500 px-4 font-medium whitespace-nowrap text-white hover:bg-brand-600">
+          <ReceiptIndianRupee className="h-5 w-5" /> Sell
+        </Link>
+        {perms.manage && (
+          <>
+            <Button variant="secondary" size="lg" className="flex-1" icon={<Boxes className="h-5 w-5" />} onClick={onEdit}>Edit stock</Button>
+            <Link to={`/products/${head.product_id}`} className="flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-white/[0.06] px-4 font-medium whitespace-nowrap ring-1 ring-white/10 ring-inset hover:bg-white/10">
+              <Pencil className="h-5 w-5" /> Edit item
+            </Link>
+          </>
+        )}
+      </div>
+
+      <div className="mt-5 space-y-6">
+        <LotPrices lot={lots[0]} locations={locations} title={lots.length > 1 ? `Newest: ${label(lots[0])}` : label(lots[0])} />
+        {older && lots.slice(1).map((l) => (
+          <LotPrices key={l.lot_id} lot={l} locations={locations} title={`${label(l)}${perms.stock ? ` · ${formatNumber(l.stock_total ?? 0)} left` : ''}`} />
+        ))}
+        {lots.length > 1 && (
+          <Button variant="ghost" className="w-full" onClick={() => setOlder((o) => !o)}>
+            {older ? 'Hide older purchases' : `Show ${lots.length - 1} older purchase${lots.length > 2 ? 's' : ''}`}
+          </Button>
+        )}
+      </div>
+    </Card>
   )
 }
 
 export default function PricePage() {
-  const { perms } = useAuth()
   const [params, setParams] = useSearchParams()
   const [q, setQ] = useState(params.get('q') ?? '')
   const [rows, setRows] = useState<PriceRow[] | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [locations, setLocations] = useState<Location[]>([])
+  const [editing, setEditing] = useState<PriceRow | null>(null)
+  const [version, setVersion] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
-    inputRef.current?.focus()
+    if (!q) inputRef.current?.focus()
+    fetchLocations(true).then(setLocations)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   // Search as you type (short pause so we don't search on every key).
@@ -151,8 +197,10 @@ export default function PricePage() {
       return
     }
     setLoading(true)
+    let alive = true
     const t = setTimeout(async () => {
       const { data, error } = await supabase!.rpc('price_check', { p_query: term })
+      if (!alive) return
       setLoading(false)
       if (error) setError(error.message)
       else {
@@ -160,9 +208,12 @@ export default function PricePage() {
         setRows((data as PriceRow[]) ?? [])
       }
     }, 300)
-    return () => clearTimeout(t)
+    return () => {
+      alive = false
+      clearTimeout(t)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q])
+  }, [q, version])
 
   const products = useMemo(() => {
     const map = new Map<string, { head: PriceRow; lots: PriceRow[] }>()
@@ -220,35 +271,14 @@ export default function PricePage() {
         )}
         {rows && rows.length === 0 && q.trim() && !loading && (
           <EmptyState icon={<Search className="h-6 w-6" />} title={`Nothing found for “${q.trim()}”`}>
-            Check the model number, or import the Excel or count the stock first.
+            Check the model number, or or upload its Excel first.
           </EmptyState>
         )}
         {products.map(({ head, lots }) => (
-          <Card key={head.product_id} className="p-4 sm:p-5">
-            <div className="flex gap-4">
-              <ProductPhoto path={head.photo_path} link={head.photo_url} className="h-20 w-20 sm:h-24 sm:w-24" />
-              <div className="min-w-0 flex-1">
-                <p className="text-2xl font-bold tracking-tight text-white">{head.model_no}</p>
-                {head.product_name && <p className="text-zinc-300">{head.product_name}</p>}
-                {head.category && <p className="text-sm text-zinc-500">{head.category}</p>}
-              </div>
-              {perms.manage && (
-                <Link
-                  to={`/products/${head.product_id}`}
-                  className="flex h-10 items-center gap-1.5 self-start rounded-xl px-3 text-sm text-zinc-400 ring-1 ring-white/10 hover:bg-white/5 hover:text-white"
-                >
-                  <Pencil className="h-4 w-4" /> Edit
-                </Link>
-              )}
-            </div>
-            <div className="mt-4 space-y-3">
-              {lots.map((l) => (
-                <LotCard key={l.lot_id} lot={l} />
-              ))}
-            </div>
-          </Card>
+          <ItemCard key={head.product_id} head={head} lots={lots} locations={locations} onEdit={() => setEditing(head)} />
         ))}
       </div>
+      <EditStockModal item={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); setVersion((v) => v + 1) }} />
     </div>
   )
 }

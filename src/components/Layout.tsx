@@ -1,4 +1,4 @@
-import { LogOut, Menu, UserRound } from 'lucide-react'
+import { LogOut, Menu } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { roleLabel, useAuth } from '../lib/auth'
@@ -48,11 +48,6 @@ function SideLink({ item, onClick }: { item: NavItem; onClick?: () => void }) {
           />
           <Icon className={cx('h-5 w-5', isActive ? 'text-brand-400' : '')} />
           <span className="flex-1">{item.label}</span>
-          {item.soon && (
-            <span className="rounded-md bg-white/5 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-zinc-500">
-              Soon
-            </span>
-          )}
         </>
       )}
     </NavLink>
@@ -75,9 +70,14 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         </span>
       </Link>
 
-      <nav className="flex-1 space-y-1 overflow-y-auto px-3">
-        {items.map((i) => (
-          <SideLink key={i.to} item={i} onClick={onNavigate} />
+      <nav className="flex-1 space-y-5 overflow-y-auto px-3 pb-3">
+        {[...new Set(items.map((i) => i.group))].map((g) => (
+          <div key={g} className="space-y-0.5">
+            <p className="px-3 pb-1 text-xs font-semibold text-zinc-500">{g}</p>
+            {items.filter((i) => i.group === g).map((i) => (
+              <SideLink key={i.to} item={i} onClick={onNavigate} />
+            ))}
+          </div>
         ))}
       </nav>
 
@@ -111,12 +111,12 @@ export default function Layout() {
 
   const items = navFor(perms)
   const current = items.find((i) => (i.to === '/' ? location.pathname === '/' : location.pathname.startsWith(i.to)))
-  const mobileItems = items.filter((i) => i.mobile)
+  const mobileItems = items.filter((i) => i.short)
 
   return (
-    <div className="min-h-dvh lg:pl-64">
+    <div className="min-h-dvh lg:pl-64 print:min-h-0 print:pl-0">
       {/* PC: side menu */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 lg:block">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 lg:block print:hidden">
         <Sidebar />
       </aside>
 
@@ -131,7 +131,7 @@ export default function Layout() {
       )}
 
       {/* Phone: top bar */}
-      <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-white/[0.06] bg-[#0b0b0d]/90 px-4 py-2.5 backdrop-blur lg:hidden">
+      <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-white/[0.06] bg-[#0b0b0d]/90 px-4 py-2.5 backdrop-blur lg:hidden print:hidden">
         <Link to="/">
           <Logo className="h-9 w-9" />
         </Link>
@@ -141,49 +141,42 @@ export default function Layout() {
         </Link>
       </header>
 
-      <main className="mx-auto w-full max-w-6xl px-4 pb-28 pt-6 sm:px-6 lg:px-10 lg:pb-12 lg:pt-10">
+      <main className="mx-auto w-full max-w-6xl px-4 pb-28 pt-6 sm:px-6 lg:px-10 lg:pb-12 lg:pt-10 print:max-w-none print:p-0">
         <Outlet />
       </main>
 
       {/* Phone: bottom bar */}
-      <nav className="safe-bottom fixed inset-x-0 bottom-0 z-20 border-t border-white/[0.06] bg-[#111114]/95 backdrop-blur lg:hidden">
+      <nav className="safe-bottom fixed inset-x-0 bottom-0 z-20 border-t border-white/[0.06] bg-[#111114]/95 backdrop-blur lg:hidden print:hidden">
         <div className="mx-auto flex max-w-md">
           {mobileItems.map((i) => {
             const Icon = i.icon
+            const main = i.to === '/sales'
             return (
               <NavLink
                 key={i.to}
                 to={i.to}
                 end={i.to === '/'}
                 className={({ isActive }) =>
-                  cx(
-                    'flex flex-1 flex-col items-center gap-1 py-2.5 text-xs font-medium',
-                    isActive ? 'text-brand-400' : 'text-zinc-400',
-                  )
+                  cx('flex flex-1 flex-col items-center gap-1 py-2.5 text-xs font-medium', isActive ? 'text-brand-400' : 'text-zinc-400')
                 }
               >
-                <Icon className="h-6 w-6" />
-                {i.label}
+                {main ? (
+                  <span className="-mt-6 flex h-13 w-13 items-center justify-center rounded-full bg-brand-500 text-white shadow-lg shadow-brand-500/30 ring-4 ring-[#111114]">
+                    <Icon className="h-6 w-6" />
+                  </span>
+                ) : (
+                  <Icon className="h-6 w-6" />
+                )}
+                <span className={cx(main && '-mt-1')}>{i.short}</span>
               </NavLink>
             )
           })}
-          {!perms.manage && (
-            <NavLink
-              to="/account"
-              className={({ isActive }) =>
-                cx('flex flex-1 flex-col items-center gap-1 py-2.5 text-xs font-medium', isActive ? 'text-brand-400' : 'text-zinc-400')
-              }
-            >
-              <UserRound className="h-6 w-6" />
-              Account
-            </NavLink>
-          )}
           <button
             onClick={() => setDrawer(true)}
             className="flex flex-1 flex-col items-center gap-1 py-2.5 text-xs font-medium text-zinc-400"
           >
             <Menu className="h-6 w-6" />
-            Menu
+            More
           </button>
         </div>
       </nav>

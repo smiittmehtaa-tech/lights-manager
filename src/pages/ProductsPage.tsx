@@ -55,7 +55,7 @@ function NewProductModal({ open, onClose }: { open: boolean; onClose: () => void
     <Modal
       open={open}
       onClose={onClose}
-      title="Add a product"
+      title="Add an item"
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
@@ -108,9 +108,9 @@ export default function ProductsPage() {
   return (
     <div className="animate-fade-up">
       <PageHeader
-        title="Products"
-        subtitle={items ? `${formatNumber(count)} products` : 'All your items'}
-        actions={<Button icon={<Plus className="h-4 w-4" />} onClick={() => setAdding(true)}>Add product</Button>}
+        title="All items"
+        subtitle={items ? `${formatNumber(count)} items` : 'Change name, photo, prices or stock of any item'}
+        actions={<Button icon={<Plus className="h-4 w-4" />} onClick={() => setAdding(true)}>Add item</Button>}
       />
       <div className="relative mb-4">
         <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-zinc-500" />

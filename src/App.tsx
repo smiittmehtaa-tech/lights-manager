@@ -7,13 +7,14 @@ import { Button, Spinner } from './components/ui'
 import { useAuth, type Perms } from './lib/auth'
 import AccountPage from './pages/AccountPage'
 import BatchPage from './pages/BatchPage'
-import ComingSoonPage from './pages/ComingSoonPage'
 import DashboardPage from './pages/DashboardPage'
 import ImportPage from './pages/ImportPage'
 import LoginPage from './pages/LoginPage'
 import PricePage from './pages/PricePage'
 import ProductPage from './pages/ProductPage'
 import ProductsPage from './pages/ProductsPage'
+import ReportsPage from './pages/ReportsPage'
+import SalesPage from './pages/SalesPage'
 import SettingsPage from './pages/SettingsPage'
 import ShipmentsPage from './pages/ShipmentsPage'
 import StockPage from './pages/StockPage'
@@ -76,7 +77,7 @@ export default function App() {
         <Route path="account" element={<AccountPage />} />
         <Route path="price" element={<PricePage />} />
         <Route path="stock" element={<Only perm="stock"><StockPage /></Only>} />
-        <Route path="sales" element={<ComingSoonPage title="Sales" text="Quick daily sales entry for every shop and godown — search model, quantity and price." />} />
+        <Route path="sales" element={<SalesPage />} />
         <Route path="import" element={<Only perm="manage"><ImportPage /></Only>} />
         <Route path="shipments" element={<Only perm="manage"><ShipmentsPage /></Only>} />
         <Route path="shipments/:id" element={<Only perm="manage"><BatchPage /></Only>} />
@@ -84,7 +85,7 @@ export default function App() {
         <Route path="products/:id" element={<Only perm="manage"><ProductPage /></Only>} />
         <Route path="count" element={<Only perm="manage"><CountPage /></Only>} />
         <Route path="vendors" element={<Only perm="manage"><VendorsPage /></Only>} />
-        <Route path="reports" element={<Only perm="profit"><ComingSoonPage title="Profit reports" text="Profit by day, shop and product — with Excel and PDF export." /></Only>} />
+        <Route path="reports" element={<Only perm="profit"><ReportsPage /></Only>} />
         <Route path="users" element={<Only perm="manage"><UsersPage /></Only>} />
         <Route path="settings" element={<Only perm="manage"><SettingsPage /></Only>} />
         <Route path="*" element={<Navigate to="/" replace />} />
