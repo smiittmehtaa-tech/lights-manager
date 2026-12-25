@@ -11,7 +11,7 @@ tell them exactly what to click when they must do something themselves.
 Check price, Count stock, Excel import (any column layout), Shipments + Fill
 prices, Products + lots + photos, Stock per place + Move goods, Settings
 (per-place pricing, who-can-see-what). Migration 004 run and admin-users redeployed (08-12-2026).
-Sales entry, Profit (₹ and %, Excel + print/PDF) and easy stock editing built 24-12-2026 (migration 006). Next: Backup (Excel + photos ZIP).
+Sales entry, Profit (₹ and %, Excel + print/PDF) and easy stock editing built 24-12-2026 (migration 006). Next: rules 38–45 (planned, waiting for approval), then Backup (Excel + photos ZIP).
 
 ---
 
@@ -197,6 +197,49 @@ Sales entry, Profit (₹ and %, Excel + print/PDF) and easy stock editing built 
 37. **Keep navigation simple.** Phone bar: Home, Price, Sell, Stock, More. Menu
     groups: Every day / New goods / Setup. Plain words ("Sell", "Upload
     Excel", "Uploads & prices", "All items"), no jargon.
+
+### New rules requested 25-12-2026 — NOT BUILT YET, waiting for the owner's approval
+In this section "admin" = **Owner**; "shop login" = role `staff`.
+Lines marked (proposed) are Claude's suggestion, not yet confirmed.
+
+38. **Delete / archive (owners only).** Delete on items, on each lot (purchase)
+    and on several ticked items at once, always with "Are you sure? This
+    cannot be undone". No sales → deleted fully. Has sales → **archived**: hidden
+    from every search and list, old sales and profit stay exactly the same,
+    and the app says why. "Archived items" screen: restore, or delete for ever.
+    (proposed) An archived item can be deleted for ever only when it has no
+    sales, otherwise old profit would be lost. (proposed) Archive replaces the
+    old "In use" switch; uploading an archived model again restores it.
+39. **A whole upload can be deleted** only if none of its lots have sales.
+    (proposed) Items that exist only because of that upload go with it.
+40. **Type-ahead search** in every model box (sell, check price, items, stock,
+    count): from 1 character, ~250 ms debounce, max 20, matches ANYWHERE in
+    model or name ("55" → 5529, 1552, A-550), ignoring case, spaces, dashes.
+    Order: exact, starts with, contains. Shows model, name, source + month,
+    photo. Tap, or arrow keys + Enter. Database search with `pg_trgm` indexes.
+    (proposed) Source is "Shipment / Stock count", not a vendor (rule 28).
+41. **Sell = cart.** Picking an item adds it at once with quantity 1 and the
+    default price; quantity and price are changed in the list, one tap removes.
+    Total at the bottom, one "Save sale", then the screen clears. Optional:
+    customer name, phone, payment (cash / UPI / credit), note. Today's sales
+    on the same screen with edit/delete as allowed. (proposed) No Set/Piece
+    choice, as decided in rule 29.
+42. **Each login has:** name, shop, active, **profit basis** (landing or
+    wholesale), and switches: can add sales, can see own profit, can edit/delete
+    own sales of today. Owners set these on the Users screen.
+43. **Every sale keeps** the user, shop, basis, landing cost AND wholesale price
+    of that moment; later price changes never alter it. (proposed) Basis comes
+    from the login; an Owner's own sale uses the shop's setting (rule 25).
+44. **Shop logins never see** landing price, RMB, other shops' sales or owner
+    reports, whatever the switches say. Basis wholesale → may see the wholesale
+    price; basis landing → no cost at all. Enforced by RLS + safe functions.
+    (proposed) "Can see own profit" works only on wholesale basis: on landing
+    basis, selling price − profit = landing, so showing profit reveals landing.
+    For the same reason a shop login gets only its own shop's selling prices
+    and never the markup percentages.
+45. **Owner reports:** filter by shop, user and date. Show profit on each user's
+    basis, the **real profit** (selling − landing) of every sale, and the
+    **wholesale margin** (wholesale − landing) on wholesale-basis sales.
 
 ## 1b. Business details and new requirements (now built unless noted)
 
