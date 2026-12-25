@@ -1,9 +1,11 @@
 import { ChevronRight, ClipboardList, FileSpreadsheet, IndianRupee, ReceiptIndianRupee, Search, Ship, Store, Warehouse, type LucideIcon } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { ItemSearch } from '../components/ItemSearch'
+import { Profit } from '../components/Profit'
 import { Card, cx } from '../components/ui'
 import { useAuth } from '../lib/auth'
-import { formatDate, formatINR, formatNumber, formatPct, profitPct, todayISO } from '../lib/format'
+import { formatDate, formatINR, formatNumber, formatPct, plural, profitPct, todayISO } from '../lib/format'
 import { supabase } from '../lib/supabase'
 
 function greeting() {
@@ -30,7 +32,7 @@ function Tile({ to, icon: Icon, title, text }: { to: string; icon: LucideIcon; t
   )
 }
 
-interface Totals { lines: number; pieces: number; net_amount: number; cost: number; profit: number; missing_lines: number }
+interface Totals { lines: number; pieces: number; net_amount: number; cost: number | null; profit: number | null; missing_lines: number; real_cost?: number; real_profit?: number; margin_lines?: number }
 
 function ProfitCard({ title, t, to }: { title: string; t: Totals | null; to: string }) {
   const pct = t ? profitPct(t.profit, t.cost) : null
@@ -45,7 +47,19 @@ function ProfitCard({ title, t, to }: { title: string; t: Totals | null; to: str
       <p className="tabular mt-1 text-sm text-zinc-400">
         {t && t.lines > 0 ? `Sold ${formatINR(t.net_amount, true)} · ${formatNumber(t.pieces)} pieces` : t ? 'No sales yet' : ''}
       </p>
+      {t && Number(t.margin_lines) > 0 && <p className="mt-1 text-sm text-zinc-300">Real profit (on landing) <Profit profit={t.real_profit!} cost={t.real_cost!} /></p>}
       {t && t.missing_lines > 0 && <p className="mt-1 text-sm text-amber-300">{t.missing_lines} sold without a cost price, not counted</p>}
+    </Link>
+  )
+}
+
+/** A shop login's own sales; profit only when the owner allowed it. */
+function MySales({ title, t }: { title: string; t: Totals | null }) {
+  return (
+    <Link to="/sales" className="block rounded-3xl bg-zinc-900/80 p-5 ring-1 ring-white/[0.07] hover:bg-zinc-800/80">
+      <p className="font-medium text-zinc-300">{title}</p>
+      <p className="tabular mt-2 text-4xl font-bold tracking-tight">{t ? formatINR(t.net_amount, true) : '…'}</p>
+      {t && <p className="tabular mt-1 text-sm text-zinc-400">{plural(t.pieces, 'piece')}{t.profit !== null && <> · profit <Profit profit={t.profit} cost={t.cost} /></>}</p>}
     </Link>
   )
 }
@@ -80,24 +94,28 @@ export default function DashboardPage() {
       supabase
         .from('purchase_lots')
         .select('id', { count: 'exact', head: true })
+        .is('archived_at', null)
         .or('landing_cost_per_piece.is.null,wholesale_price_per_piece.is.null')
         .then(({ count }) => setUnpriced(count ?? 0))
     }
   }, [perms.stock, perms.manage])
   useEffect(() => {
-    if (!supabase || !perms.profit) return
+    if (!supabase || (!perms.profit && !perms.sell)) return
     const d = todayISO()
-    const get = (from: string) => supabase!.rpc('report_totals', { p_from: from, p_to: d }).then(({ data }) => (data as Totals[] | null)?.[0] ?? null)
+    const get = (from: string) => supabase!.rpc(perms.profit ? 'report_totals' : 'my_totals', { p_from: from, p_to: d }).then(({ data }) => (data as Totals[] | null)?.[0] ?? null)
     get(d).then(setToday)
     get(`${d.slice(0, 8)}01`).then(setMonth)
-  }, [perms.profit])
+  }, [perms.profit, perms.sell])
 
   if (!profile) return null
   const firstName = (profile.full_name || profile.login || '').split(' ')[0]
 
   function search(e: FormEvent) {
     e.preventDefault()
-    if (q.trim()) navigate(`/price?q=${encodeURIComponent(q.trim())}`)
+    go(q)
+  }
+  function go(model: string) {
+    if (model.trim()) navigate(`/price?q=${encodeURIComponent(model.trim())}`)
   }
 
   return (
@@ -110,29 +128,21 @@ export default function DashboardPage() {
       </h1>
 
       {/* Big search: type a model number */}
-      <form onSubmit={search} className="relative mt-6">
-        <Search className="pointer-events-none absolute left-5 top-1/2 h-6 w-6 -translate-y-1/2 text-zinc-500" />
-        <input
+      <form onSubmit={search} className="mt-6">
+        <ItemSearch
           value={q}
-          onChange={(e) => setQ(e.target.value)}
+          onChange={setQ}
+          onPick={(s) => go(s.model_no)}
+          onEnter={() => go(q)}
           placeholder="Model number"
-          autoCapitalize="characters"
-          autoCorrect="off"
-          spellCheck={false}
-          className="h-16 w-full rounded-2xl border-0 bg-zinc-900 pl-14 pr-28 text-lg text-white ring-1 ring-white/10 outline-none placeholder:text-zinc-500 focus:ring-2 focus:ring-brand-500"
+          right={<button type="submit" className="absolute right-2 top-2 bottom-2 rounded-xl bg-brand-500 px-5 font-semibold text-white hover:bg-brand-600">Search</button>}
         />
-        <button
-          type="submit"
-          className="absolute right-2 top-2 bottom-2 rounded-xl bg-brand-500 px-5 font-semibold text-white hover:bg-brand-600"
-        >
-          Search
-        </button>
       </form>
 
       <div className="mt-3 grid grid-cols-2 gap-3">
-        <Link to="/sales" className="flex h-16 items-center justify-center gap-3 rounded-2xl bg-brand-500 text-xl font-semibold text-white hover:bg-brand-600 active:scale-[0.99]">
+        {perms.sell && <Link to="/sales" className="flex h-16 items-center justify-center gap-3 rounded-2xl bg-brand-500 text-xl font-semibold text-white hover:bg-brand-600 active:scale-[0.99]">
           <ReceiptIndianRupee className="h-6 w-6" /> Sell
-        </Link>
+        </Link>}
         <Link to={perms.stock ? '/stock' : '/price'} className="flex h-16 items-center justify-center gap-3 rounded-2xl bg-white/[0.08] text-xl font-semibold ring-1 ring-white/10 hover:bg-white/[0.12] active:scale-[0.99]">
           {perms.stock ? <><Warehouse className="h-6 w-6" /> Stock</> : <><Search className="h-6 w-6" /> Price</>}
         </Link>
@@ -142,6 +152,12 @@ export default function DashboardPage() {
         <div className="mt-6 grid gap-3 sm:grid-cols-2">
           <ProfitCard title="Today’s profit" t={today} to="/reports" />
           <ProfitCard title="This month’s profit" t={month} to="/reports?period=month" />
+        </div>
+      )}
+      {!perms.profit && perms.sell && (
+        <div className="mt-6 grid gap-3 sm:grid-cols-2">
+          <MySales title="My sales today" t={today} />
+          <MySales title="My sales this month" t={month} />
         </div>
       )}
 

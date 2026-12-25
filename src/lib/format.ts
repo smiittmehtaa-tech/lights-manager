@@ -105,3 +105,8 @@ export function addDays(iso: string, days: number): string {
   d.setUTCDate(d.getUTCDate() + days)
   return d.toISOString().slice(0, 10)
 }
+
+/** "1 item", "2 items", "1,234 pieces" */
+export function plural(n: number | string | null | undefined, word: string): string {
+  return `${formatNumber(n)} ${word}${Number(n) === 1 ? '' : 's'}`
+}

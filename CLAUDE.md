@@ -11,7 +11,9 @@ tell them exactly what to click when they must do something themselves.
 Check price, Count stock, Excel import (any column layout), Shipments + Fill
 prices, Products + lots + photos, Stock per place + Move goods, Settings
 (per-place pricing, who-can-see-what). Migration 004 run and admin-users redeployed (08-12-2026).
-Sales entry, Profit (₹ and %, Excel + print/PDF) and easy stock editing built 24-12-2026 (migration 006). Next: rules 38–45 (planned, waiting for approval), then Backup (Excel + photos ZIP).
+Sales entry, Profit (₹ and %, Excel + print/PDF) and easy stock editing built 24-12-2026 (migration 006). Delete/archive, type-ahead
+search, cart Sell page, shop logins with a profit basis and multi-file upload
+(rules 38–48) built 25-12-2026 (migration 007). Next: Backup (Excel + photos ZIP).
 
 ---
 
@@ -198,48 +200,58 @@ Sales entry, Profit (₹ and %, Excel + print/PDF) and easy stock editing built 
     groups: Every day / New goods / Setup. Plain words ("Sell", "Upload
     Excel", "Uploads & prices", "All items"), no jargon.
 
-### New rules requested 25-12-2026 — NOT BUILT YET, waiting for the owner's approval
+### Owner decisions 25-12-2026 (approved and built, migration 007; override older rules)
 In this section "admin" = **Owner**; "shop login" = role `staff`.
-Lines marked (proposed) are Claude's suggestion, not yet confirmed.
+All suggestions in the plan were approved by the owner.
 
 38. **Delete / archive (owners only).** Delete on items, on each lot (purchase)
     and on several ticked items at once, always with "Are you sure? This
     cannot be undone". No sales → deleted fully. Has sales → **archived**: hidden
     from every search and list, old sales and profit stay exactly the same,
     and the app says why. "Archived items" screen: restore, or delete for ever.
-    (proposed) An archived item can be deleted for ever only when it has no
-    sales, otherwise old profit would be lost. (proposed) Archive replaces the
+    An archived item can be deleted for ever only when it has no
+    sales, otherwise old profit would be lost. Archive replaces the
     old "In use" switch; uploading an archived model again restores it.
 39. **A whole upload can be deleted** only if none of its lots have sales.
-    (proposed) Items that exist only because of that upload go with it.
+    Items that exist only because of that upload go with it.
 40. **Type-ahead search** in every model box (sell, check price, items, stock,
     count): from 1 character, ~250 ms debounce, max 20, matches ANYWHERE in
     model or name ("55" → 5529, 1552, A-550), ignoring case, spaces, dashes.
     Order: exact, starts with, contains. Shows model, name, source + month,
     photo. Tap, or arrow keys + Enter. Database search with `pg_trgm` indexes.
-    (proposed) Source is "Shipment / Stock count", not a vendor (rule 28).
+    Source is "Shipment / Stock count", not a vendor (rule 28).
 41. **Sell = cart.** Picking an item adds it at once with quantity 1 and the
     default price; quantity and price are changed in the list, one tap removes.
     Total at the bottom, one "Save sale", then the screen clears. Optional:
     customer name, phone, payment (cash / UPI / credit), note. Today's sales
-    on the same screen with edit/delete as allowed. (proposed) No Set/Piece
+    on the same screen with edit/delete as allowed. No Set/Piece
     choice, as decided in rule 29.
 42. **Each login has:** name, shop, active, **profit basis** (landing or
     wholesale), and switches: can add sales, can see own profit, can edit/delete
     own sales of today. Owners set these on the Users screen.
 43. **Every sale keeps** the user, shop, basis, landing cost AND wholesale price
-    of that moment; later price changes never alter it. (proposed) Basis comes
+    of that moment; later price changes never alter it. Basis comes
     from the login; an Owner's own sale uses the shop's setting (rule 25).
 44. **Shop logins never see** landing price, RMB, other shops' sales or owner
     reports, whatever the switches say. Basis wholesale → may see the wholesale
     price; basis landing → no cost at all. Enforced by RLS + safe functions.
-    (proposed) "Can see own profit" works only on wholesale basis: on landing
+    "Can see own profit" works only on wholesale basis: on landing
     basis, selling price − profit = landing, so showing profit reveals landing.
     For the same reason a shop login gets only its own shop's selling prices
     and never the markup percentages.
 45. **Owner reports:** filter by shop, user and date. Show profit on each user's
     basis, the **real profit** (selling − landing) of every sale, and the
     **wholesale margin** (wholesale − landing) on wholesale-basis sales.
+
+46. **Delete straight from Stock** (owners only; bin icon or "Select" for
+    several). Two choices: "Remove from stock only" (count becomes 0 in the
+    chosen place, or everywhere; item and prices stay — `clear_stock`) or
+    "Delete the item completely" (rule 38 — `delete_products`).
+47. **Several Excel files and sheets in one upload.** Every ticked sheet is
+    saved as its own upload (`import_file` per sheet) with its own columns,
+    landed rate and %. Sheets with known headings skip the column step. A
+    sheet already saved is never sent twice; a file uploaded before shows a warning.
+48. A login that has sales cannot be deleted, only switched off.
 
 ## 1b. Business details and new requirements (now built unless noted)
 
@@ -346,6 +358,7 @@ blocked. Later changes go in new numbered files and are listed here:
 | `supabase/migrations/003_fix_profiles_and_grants.sql` | grants table rights to `authenticated`/`service_role` (new Supabase projects don't do it automatically), creates missing profiles, makes first login the Owner | ✅ run |
 | `supabase/migrations/005_no_vendor_labels.sql` | lot labels say "Stock count" / "Shipment" instead of vendor names | ✅ run (24-12-2026) |
 | `supabase/migrations/006_sales_profit_easy_stock.sql` | `set_product_stock`, `search_lots_for_sale(query, shop)` with stock here/prices/cost, `report_lines`, `report_totals` and `report_grouped` with a profit base | ✅ run (24-12-2026) |
+| `supabase/migrations/007_shops_search_archive.sql` | profit basis + switches per login, `my_perms()`, `places()`, archive columns and delete/restore functions, `suggest_items` (pg_trgm), `lots_for_sale`, sales with customer phone/payment/note, `my_totals`, reports by user with real profit and wholesale margin | ✅ run (25-12-2026) |
 | `supabase/migrations/004_stock_roles_pricing.sql` | many owners + main owner, `role_permissions` + `perm()`, the 5 places with profit base and quote/final %, shipments (incoming/received, landed rate, wholesale %), stock movements, transfers, `import_file`, `receive_batch`, `record_transfer`, `set_stock`, `stock_list`, `stock_summary`, `price_check`, updated sales/report functions | ✅ run |
 
 Lesson: new Supabase projects do NOT auto-grant table rights. Every migration that creates a table must also `grant select, insert, update, delete ... to authenticated` (RLS still protects rows).
@@ -369,7 +382,10 @@ Lesson: new Supabase projects do NOT auto-grant table rights. Every migration th
   totals and profit on both bases.
 
 ### Functions
-- **Staff-safe:** `search_lots_for_sale(query)`, `record_sales(date, location, bill_no, items)`,
+- **Since 007:** frontend reads places only through `places()` (table `locations`
+  is owner-only) and rights through `my_perms()`. Shared UI: `ItemSearch`
+  (every model box), `DeleteItemsModal` + `SelectBar`, `ArchivePage`.
+- **Staff-safe:** `suggest_items`, `lots_for_sale`, `price_check`, `my_totals`, `record_sales(date, location, bill_no, items)`,
   `list_sales_safe(date)`, `update_sale_safe(...)`, `delete_sale_safe(id)`, `can_edit_sale(id)`.
 - **Owner/admin:** `import_vendor_file(...)` (whole Excel in one all-or-nothing
   step), `existing_models(models[])`, `refresh_missing_sale_costs()`,

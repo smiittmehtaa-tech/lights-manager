@@ -52,6 +52,21 @@ function checkRole(r: unknown, callerIsMain: boolean): 'owner' | 'admin' | 'staf
   throw new Error('Role must be Owner, Admin or Staff.')
 }
 
+// Profit basis and switches of one login; only what was sent is changed.
+function checkAccess(body: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  if (body.profit_basis !== undefined) {
+    if (body.profit_basis !== null && body.profit_basis !== 'landing' && body.profit_basis !== 'wholesale') {
+      throw new Error('Profit basis must be Landing or Wholesale.')
+    }
+    out.profit_basis = body.profit_basis
+  }
+  for (const k of ['can_sell', 'see_own_profit', 'can_edit_today']) {
+    if (body[k] !== undefined) out[k] = body[k] === true
+  }
+  return out
+}
+
 Deno.serve(async (req) => {
   const origin = req.headers.get('origin') ?? ''
   const cors = {
@@ -125,6 +140,10 @@ Deno.serve(async (req) => {
             active: p.active ?? false,
             is_main_owner: p.is_main_owner ?? false,
             default_location_id: p.default_location_id ?? null,
+            profit_basis: p.profit_basis ?? null,
+            can_sell: p.can_sell ?? true,
+            see_own_profit: p.see_own_profit ?? false,
+            can_edit_today: p.can_edit_today ?? true,
             created_at: u.created_at,
             last_sign_in_at: u.last_sign_in_at ?? null,
           }
@@ -146,6 +165,8 @@ Deno.serve(async (req) => {
         const email = toEmail(String(body.login ?? ''))
         const password = checkPassword(body.password)
         const role = checkRole(body.role, callerIsMain)
+        const access = checkAccess(body)
+        if (role === 'staff' && !body.default_location_id) throw new Error('Choose the shop for this login.')
         const { data, error } = await admin.auth.admin.createUser({
           email,
           password,
@@ -163,6 +184,7 @@ Deno.serve(async (req) => {
           role,
           active: true,
           default_location_id: body.default_location_id || null,
+          ...access,
         })
         if (upErr) throw upErr
         return json({ ok: true, id: data.user.id, login: toDisplay(email) })
@@ -172,7 +194,7 @@ Deno.serve(async (req) => {
       case 'update': {
         const target = await loadTarget(body.id)
         guardOwner(target)
-        const changes: Record<string, unknown> = {}
+        const changes: Record<string, unknown> = checkAccess(body)
         if (body.full_name !== undefined) {
           const n = String(body.full_name).trim()
           if (!n) throw new Error('Name cannot be empty.')
@@ -223,6 +245,9 @@ Deno.serve(async (req) => {
         const target = await loadTarget(body.id)
         guardOwner(target)
         if (target.is_main_owner || target.id === callerId) throw new Error('This account cannot be deleted.')
+        const { count, error: cErr } = await admin.from('sales').select('id', { count: 'exact', head: true }).eq('created_by', target.id)
+        if (cErr) throw cErr
+        if (count) throw new Error('This person has sales saved, so the login cannot be deleted. Switch it off instead.')
         const { error } = await admin.auth.admin.deleteUser(target.id)
         if (error) throw error
         return json({ ok: true })

@@ -1,6 +1,7 @@
 import { CheckCircle2, ClipboardList, Minus, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { ItemSearch } from '../components/ItemSearch'
 import { useToast } from '../components/Toast'
 import { Alert, Badge, Button, Card, EmptyState, Field, IconButton, Input, PageHeader, Select } from '../components/ui'
 import { errorText, fetchLocations, type Location } from '../lib/data'
@@ -53,7 +54,6 @@ export default function CountPage() {
   const [name, setName] = useState('')
   const [landing, setLanding] = useState('')
   const [wholesale, setWholesale] = useState('')
-  const [suggest, setSuggest] = useState<{ model_no: string; name: string | null }[]>([])
   const [found, setFound] = useState<Found | null>(null)
   const [looking, setLooking] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -80,21 +80,16 @@ export default function CountPage() {
   useEffect(() => {
     let alive = true
     setFound(null)
-    if (!key) {
-      setSuggest([])
-      return
-    }
+    if (!key) return
     setLooking(true)
     const t = setTimeout(async () => {
-      const safe = key.replace(/[%_,()]/g, '')
-      const { data: list } = await supabase!.from('products').select('id, model_no, model_key, name').ilike('model_key', `${safe}%`).order('model_key').limit(6)
+      const { data: list } = await supabase!.from('products').select('id, model_no, model_key, name').eq('model_key', key)
       if (!alive) return
       const rows = (list as { id: string; model_no: string; model_key: string; name: string | null }[]) ?? []
-      setSuggest(rows.filter((r) => r.model_key !== key))
-      const exact = rows.find((r) => r.model_key === key)
+      const exact = rows[0]
       if (exact) {
         const [{ data: lots }, { data: stock }] = await Promise.all([
-          supabase!.from('lots_v').select('landing_cost_per_piece, wholesale_price_per_piece').eq('product_id', exact.id).order('batch_date', { ascending: false }).limit(1),
+          supabase!.from('lots_v').select('landing_cost_per_piece, wholesale_price_per_piece').eq('product_id', exact.id).is('archived_at', null).order('batch_date', { ascending: false }).limit(1),
           supabase!.from('stock_v').select('qty_pieces').eq('product_id', exact.id).eq('location_id', draft.loc),
         ])
         if (!alive) return
@@ -246,47 +241,25 @@ export default function CountPage() {
 
       <Card className="mb-4 p-4 sm:p-5">
         <form onSubmit={add} className="space-y-4">
-          <div className="grid grid-cols-[1fr_7rem] gap-3 sm:grid-cols-[1fr_9rem]">
-            <Field label="Model number">
-              <Input
-                ref={modelBox}
+          <div className="grid gap-3 sm:grid-cols-[1fr_9rem] items-start">
+            <div>
+              <span className="mb-1.5 block text-sm font-medium text-zinc-200">Model number</span>
+              <ItemSearch
+                big={false}
+                inputRef={modelBox}
                 value={model}
-                onChange={(e) => setModel(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault()
-                    qtyBox.current?.focus()
-                  }
-                }}
+                onChange={setModel}
+                locationId={draft.loc}
+                onPick={(x) => { setModel(x.model_no); qtyBox.current?.focus() }}
+                onEnter={() => qtyBox.current?.focus()}
                 placeholder="e.g. TD-101"
-                autoCapitalize="characters"
-                autoComplete="off"
-                className="h-13 text-lg"
+                label="Model number"
               />
-            </Field>
+            </div>
             <Field label="How many">
               <Input ref={qtyBox} type="number" inputMode="numeric" min={1} value={qty} onChange={(e) => setQty(e.target.value)} className="h-13 text-center text-lg" />
             </Field>
           </div>
-
-          {suggest.length > 0 && !found && (
-            <div className="flex flex-wrap gap-2">
-              {suggest.map((s) => (
-                <button
-                  key={s.model_no}
-                  type="button"
-                  onClick={() => {
-                    setModel(s.model_no)
-                    qtyBox.current?.focus()
-                  }}
-                  className="rounded-full bg-white/[0.06] px-3 py-1.5 text-sm ring-1 ring-white/10 hover:bg-white/10"
-                >
-                  {s.model_no}
-                  {s.name && <span className="text-zinc-400"> · {s.name.slice(0, 24)}</span>}
-                </button>
-              ))}
-            </div>
-          )}
 
           {key && (
             <p className="text-sm">

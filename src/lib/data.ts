@@ -36,10 +36,9 @@ export const kindLabel: Record<LocationKind, string> = {
 
 export async function fetchLocations(activeOnly = false): Promise<Location[]> {
   if (!supabase) return []
-  let q = supabase.from('locations').select('*').order('sort_order').order('name')
-  if (activeOnly) q = q.eq('active', true)
-  const { data } = await q
-  return (data as Location[]) ?? []
+  // profit base and markup % come back empty for everyone except owners
+  const { data } = await supabase.rpc('places')
+  return ((data as Location[]) ?? []).filter((l) => !activeOnly || l.active)
 }
 
 export async function fetchVendors(activeOnly = false): Promise<Vendor[]> {
@@ -92,3 +91,10 @@ export function pickShop(locations: Location[], own: string | null | undefined):
   return (locations.find((l) => /mahavir/i.test(l.name)) ?? locations[0])?.id ?? ''
 }
 export const rememberShop = (id: string) => localStorage.setItem(SHOP_KEY, id)
+
+/** A copy of the set with one id switched on/off (tick boxes). */
+export function toggled(set: Set<string>, id: string): Set<string> {
+  const next = new Set(set)
+  if (!next.delete(id)) next.add(id)
+  return next
+}

@@ -352,6 +352,9 @@ export default function SettingsPage() {
   )
 }
 
+// Shop logins never get these from here: see the profit basis on the Users page.
+const COST_KEYS = ['see_landing', 'see_wholesale', 'see_rmb', 'see_vendor', 'see_profit']
+
 function PermsCard() {
   const toast = useToast()
   const [rows, setRows] = useState<RolePerms[] | null>(null)
@@ -377,7 +380,7 @@ function PermsCard() {
         </span>
         <div>
           <h2 className="font-semibold">Who can see what</h2>
-          <p className="text-sm text-zinc-400">Owners always see everything. Changes apply at once — the database enforces them.</p>
+          <p className="text-sm text-zinc-400">Owners always see everything. Shop logins never see landing price. Their wholesale and profit are set per person in Users & logins.</p>
         </div>
       </div>
       {!rows ? (
@@ -389,7 +392,7 @@ function PermsCard() {
               <tr className="text-left text-xs uppercase tracking-wide text-zinc-500">
                 <th className="px-5 py-3 font-medium sm:px-6" />
                 {rows.map((r) => (
-                  <th key={r.role} className="w-24 px-3 py-3 text-center font-medium">{r.role === 'admin' ? 'Admin' : 'Staff'}</th>
+                  <th key={r.role} className="w-24 px-3 py-3 text-center font-medium">{r.role === 'admin' ? 'Admin' : 'Shop login'}</th>
                 ))}
               </tr>
             </thead>
@@ -400,7 +403,9 @@ function PermsCard() {
                     <p className="font-medium">{p.label}</p>
                     {p.text && <p className="text-xs text-zinc-500">{p.text}</p>}
                   </td>
-                  {rows.map((r) => (
+                  {rows.map((r) => r.role === 'staff' && COST_KEYS.includes(p.key) ? (
+                    <td key={r.role} className="px-3 py-3 text-center text-sm text-zinc-500">{p.key === 'see_wholesale' || p.key === 'see_profit' ? 'per login' : 'never'}</td>
+                  ) : (
                     <td key={r.role} className="px-3 py-3 text-center">
                       <button
                         role="switch"

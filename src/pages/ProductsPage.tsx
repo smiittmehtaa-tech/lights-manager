@@ -1,9 +1,11 @@
-import { Package, Plus, Search } from 'lucide-react'
+import { ListChecks, Package, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { DeleteItemsModal, SelectBar, type Picked } from '../components/DeleteItems'
+import { ItemSearch } from '../components/ItemSearch'
 import { ProductPhoto } from '../components/ProductPhoto'
-import { Alert, Badge, Button, Card, EmptyState, Field, Input, Modal, PageHeader, Spinner } from '../components/ui'
-import { errorText } from '../lib/data'
+import { Alert, Button, Card, EmptyState, Field, IconButton, Input, Modal, PageHeader, Spinner } from '../components/ui'
+import { errorText, toggled } from '../lib/data'
 import { formatNumber } from '../lib/format'
 import { supabase } from '../lib/supabase'
 
@@ -17,6 +19,7 @@ export interface Product {
   photo_path: string | null
   photo_url: string | null
   active: boolean
+  archived_at: string | null
 }
 
 const PAGE = 60
@@ -83,11 +86,15 @@ export default function ProductsPage() {
   const [count, setCount] = useState(0)
   const [limit, setLimit] = useState(PAGE)
   const [adding, setAdding] = useState(false)
+  const [ticked, setTicked] = useState<Set<string> | null>(null)
+  const [deleting, setDeleting] = useState<Picked[]>([])
+  const [version, setVersion] = useState(0)
+  const navigate = useNavigate()
 
   useEffect(() => {
     let alive = true
     const t = setTimeout(async () => {
-      let query = supabase!.from('products').select('*', { count: 'exact' }).order('model_key').limit(limit)
+      let query = supabase!.from('products').select('*', { count: 'exact' }).is('archived_at', null).order('model_key').limit(limit)
       const s = q.trim()
       if (s) {
         const key = s.replace(/[\s\-_./\\]+/g, '').toUpperCase().replace(/[%_,()]/g, '')
@@ -103,50 +110,54 @@ export default function ProductsPage() {
       alive = false
       clearTimeout(t)
     }
-  }, [q, limit])
+  }, [q, limit, version])
+  useEffect(() => setTicked((t) => (t ? new Set() : t)), [q])
 
   return (
     <div className="animate-fade-up">
       <PageHeader
         title="All items"
         subtitle={items ? `${formatNumber(count)} items` : 'Change name, photo, prices or stock of any item'}
-        actions={<Button icon={<Plus className="h-4 w-4" />} onClick={() => setAdding(true)}>Add item</Button>}
+        actions={
+          <>
+            {!!items?.length && !ticked && <Button variant="secondary" icon={<ListChecks className="h-4 w-4" />} onClick={() => setTicked(new Set())}>Select</Button>}
+            <Button icon={<Plus className="h-4 w-4" />} onClick={() => setAdding(true)}>Add item</Button>
+          </>
+        }
       />
-      <div className="relative mb-4">
-        <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-zinc-500" />
-        <Input
-          value={q}
-          onChange={(e) => {
-            setQ(e.target.value)
-            setLimit(PAGE)
-          }}
-          placeholder="Search model, name or category"
-          className="h-13 pl-12 text-lg"
-          autoCapitalize="characters"
-        />
+      <div className="mb-4">
+        <ItemSearch big={false} value={q} onChange={(v) => { setQ(v); setLimit(PAGE) }} onPick={(x) => navigate(`/products/${x.product_id}`)} onEnter={() => {}} placeholder="Search model, name or category" />
       </div>
       <Card>
         {items === null ? (
           <div className="flex justify-center py-14"><Spinner /></div>
         ) : items.length === 0 ? (
-          <EmptyState icon={<Package className="h-6 w-6" />} title={q ? 'No match' : 'No products yet'}>
-            {q ? 'Try another search.' : 'Import an Excel or add a product.'}
+          <EmptyState icon={<Package className="h-6 w-6" />} title={q ? 'No match' : 'No items yet'}>
+            {q ? 'Try another search.' : 'Upload an Excel or add an item.'}
           </EmptyState>
         ) : (
           <ul className="divide-y divide-white/[0.06]">
             {items.map((p) => (
-              <li key={p.id}>
-                <Link to={`/products/${p.id}`} className="flex items-center gap-4 px-4 py-3 hover:bg-white/[0.03] sm:px-5">
+              <li key={p.id} className="flex items-center">
+                {ticked && (
+                  <input type="checkbox" aria-label={`Select ${p.model_no}`} checked={ticked.has(p.id)} onChange={() => setTicked(toggled(ticked, p.id))} className="ml-4 h-6 w-6 shrink-0 accent-[#ed1c24] sm:ml-5" />
+                )}
+                <Link
+                  to={`/products/${p.id}`}
+                  onClick={(e) => {
+                    if (!ticked) return
+                    e.preventDefault()
+                    setTicked(toggled(ticked, p.id))
+                  }}
+                  className="flex min-w-0 flex-1 items-center gap-4 px-4 py-3 hover:bg-white/[0.03] sm:px-5"
+                >
                   <ProductPhoto path={p.photo_path} link={p.photo_url} className="h-14 w-14" />
                   <span className="min-w-0 flex-1">
-                    <span className="flex items-center gap-2 text-lg font-semibold">
-                      {p.model_no} {!p.active && <Badge>Off</Badge>}
-                    </span>
-                    <span className="block truncate text-sm text-zinc-400">
-                      {[p.name, p.description, p.category].filter(Boolean).join(' · ') || '—'}
-                    </span>
+                    <span className="block text-lg font-semibold break-words">{p.model_no}</span>
+                    <span className="block truncate text-sm text-zinc-400">{[p.name, p.description, p.category].filter(Boolean).join(' · ') || '—'}</span>
                   </span>
                 </Link>
+                {!ticked && <IconButton label={`Delete ${p.model_no}`} className="mr-2 h-11 w-11 sm:mr-4" onClick={() => setDeleting([{ product_id: p.id, model_no: p.model_no }])}><Trash2 className="h-4 w-4" /></IconButton>}
               </li>
             ))}
           </ul>
@@ -157,6 +168,17 @@ export default function ProductsPage() {
           </div>
         )}
       </Card>
+      {ticked && items && (
+        <SelectBar
+          count={ticked.size}
+          total={items.length}
+          onCancel={() => setTicked(null)}
+          onAll={() => setTicked(new Set(ticked.size === items.length ? [] : items.map((p) => p.id)))}
+          onDelete={() => setDeleting(items.filter((p) => ticked.has(p.id)).map((p) => ({ product_id: p.id, model_no: p.model_no })))}
+        />
+      )}
+      <DeleteItemsModal items={deleting} onClose={() => setDeleting([])} onDone={() => { setDeleting([]); setTicked(null); setVersion((v) => v + 1) }} />
+      <p className="mt-4 text-center text-sm"><Link to="/archive" className="text-zinc-400 hover:text-white">Archived items →</Link></p>
       <NewProductModal open={adding} onClose={() => setAdding(false)} />
     </div>
   )

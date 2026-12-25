@@ -54,7 +54,7 @@ export default function BatchPage() {
       supabase!
         .from('purchase_lots')
         .select('id, product_id, rmb_price, rmb_cost_per_piece, price_basis, pcs_per_set, qty_imported_pieces, landing_cost_per_piece, wholesale_price_per_piece, wholesale_pct, source_row, products(model_no, name)')
-        .eq('batch_id', id!)
+        .eq('batch_id', id!).is('archived_at', null)
         .order('source_row', { ascending: true, nullsFirst: false })
         .limit(5000),
     ])
@@ -151,13 +151,15 @@ export default function BatchPage() {
 
   async function remove() {
     setDeleting(true)
-    const { error } = await supabase!.from('import_batches').delete().eq('id', id!)
+    const { data, error } = await supabase!.rpc('delete_batch', { p_id: id! })
     setDeleting(false)
     if (error) {
       setConfirmDelete(false)
-      return toast.error(/foreign key|violates/i.test(error.message) ? 'Some items of this import are already sold, so it cannot be deleted.' : errorText(error))
+      return toast.error(errorText(error))
     }
-    toast.success('Import deleted')
+    const photos = (data as { photos: string[] }).photos
+    if (photos.length) await supabase!.storage.from('product-photos').remove(photos)
+    toast.success('Upload deleted')
     navigate('/shipments')
   }
 
@@ -302,7 +304,7 @@ export default function BatchPage() {
       <Modal
         open={confirmDelete}
         onClose={() => setConfirmDelete(false)}
-        title="Delete this import?"
+        title="Delete this whole upload?"
         footer={
           <>
             <Button variant="secondary" onClick={() => setConfirmDelete(false)}>Cancel</Button>
@@ -311,8 +313,8 @@ export default function BatchPage() {
         }
       >
         <p className="text-zinc-300">
-          All {formatNumber(lots.length)} items of this import and their stock will be removed. Products stay. This cannot be undone.
-          Only possible if nothing from it has been sold.
+          <b className="text-white">Are you sure? This cannot be undone.</b> All {formatNumber(lots.length)} rows of this upload, their stock and prices are deleted.
+          Items that came only from this upload go too. It is only possible while nothing from it is sold.
         </p>
       </Modal>
     </div>

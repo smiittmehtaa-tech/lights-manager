@@ -1,11 +1,12 @@
 import { ArrowLeft, Camera, Pencil, Plus, Save, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { DeleteItemsModal, type Picked } from '../components/DeleteItems'
 import { EditStockModal } from '../components/EditStockModal'
 import { ProductPhoto } from '../components/ProductPhoto'
 import { Profit } from '../components/Profit'
 import { useToast } from '../components/Toast'
-import { Alert, Badge, Button, Card, Field, IconButton, Input, Modal, Select, Spinner, Toggle, cx } from '../components/ui'
+import { Alert, Badge, Button, Card, Field, IconButton, Input, Modal, Select, Spinner, cx } from '../components/ui'
 import { errorText, fetchLocations, type Location } from '../lib/data'
 import { formatDate, formatINR, formatNumber, todayISO } from '../lib/format'
 import { supabase } from '../lib/supabase'
@@ -198,13 +199,17 @@ export default function ProductPage() {
   const [editLot, setEditLot] = useState<LotV | null>(null)
   const [stockOpen, setStockOpen] = useState(false)
   const [addOpen, setAddOpen] = useState(false)
+  const [deleting, setDeleting] = useState<Picked[]>([])
+  const [dropLot, setDropLot] = useState<LotV | null>(null)
+  const [dropping, setDropping] = useState(false)
+  const navigate = useNavigate()
   const [error, setError] = useState<string | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
 
   const load = useCallback(async () => {
     const [p, l, s] = await Promise.all([
       supabase!.from('products').select('*').eq('id', id!).single(),
-      supabase!.from('lots_v').select('*').eq('product_id', id!).order('batch_date', { ascending: false }),
+      supabase!.from('lots_v').select('*').eq('product_id', id!).is('archived_at', null).order('batch_date', { ascending: false }),
       supabase!.from('stock_v').select('lot_id, location_id, location_name, qty_pieces').eq('product_id', id!),
     ])
     if (p.error) return setError(errorText(p.error))
@@ -221,7 +226,7 @@ export default function ProductPage() {
   if (error) return <Alert>{error}</Alert>
   if (!product || !form) return <div className="flex justify-center py-20"><Spinner /></div>
 
-  const dirty = (['model_no', 'name', 'description', 'category', 'photo_url', 'active'] as const).some((k) => (form[k] ?? '') !== (product[k] ?? ''))
+  const dirty = (['model_no', 'name', 'description', 'category', 'photo_url'] as const).some((k) => (form[k] ?? '') !== (product[k] ?? ''))
 
   async function save() {
     if (!form!.model_no.trim()) return toast.error('Model number cannot be empty.')
@@ -229,7 +234,7 @@ export default function ProductPage() {
     const t = (s: string | null) => (s ?? '').trim() || null
     const { error } = await supabase!
       .from('products')
-      .update({ model_no: form!.model_no.trim(), name: t(form!.name), description: t(form!.description), category: t(form!.category), photo_url: t(form!.photo_url), active: form!.active })
+      .update({ model_no: form!.model_no.trim(), name: t(form!.name), description: t(form!.description), category: t(form!.category), photo_url: t(form!.photo_url) })
       .eq('id', id!)
     setSaving(false)
     if (error) return toast.error(/duplicate|unique/i.test(error.message) ? 'Another product already has this model number.' : errorText(error))
@@ -256,6 +261,16 @@ export default function ProductPage() {
       setUploading(false)
     }
   }
+  async function removeLot() {
+    setDropping(true)
+    const { data, error } = await supabase!.rpc('delete_lots', { p_ids: [dropLot!.id] })
+    setDropping(false)
+    setDropLot(null)
+    if (error) return toast.error(errorText(error))
+    if ((data as { result: string }[])?.[0]?.result === 'archived') toast.success('It has sales, so it was archived. Old profit stays correct.')
+    else toast.success('Purchase deleted')
+    load()
+  }
   async function removePhoto() {
     const old = product!.photo_path
     const { error } = await supabase!.from('products').update({ photo_path: null }).eq('id', id!)
@@ -275,6 +290,7 @@ export default function ProductPage() {
         <ArrowLeft className="h-4 w-4" /> All items
       </Link>
 
+      {product.archived_at && <div className="mb-4"><Alert tone="amber">This item is archived. Restore it from <Link to="/archive" className="underline">Archived items</Link> to use it again.</Alert></div>}
       <div className="grid gap-5 lg:grid-cols-[18rem_1fr]">
         {/* Photo */}
         <Card className="p-4">
@@ -304,7 +320,10 @@ export default function ProductPage() {
         <Card className="space-y-4 p-5">
           <div className="flex items-center justify-between gap-3">
             <h1 className="text-2xl font-semibold tracking-tight">{product.model_no}</h1>
-            <Button disabled={!dirty} loading={saving} icon={<Save className="h-4 w-4" />} onClick={save}>Save</Button>
+            <span className="flex gap-2">
+              <IconButton label="Delete this item" className="h-11 w-11" onClick={() => setDeleting([{ product_id: product.id, model_no: product.model_no }])}><Trash2 className="h-5 w-5" /></IconButton>
+              <Button disabled={!dirty} loading={saving} icon={<Save className="h-4 w-4" />} onClick={save}>Save</Button>
+            </span>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Model number"><Input value={form.model_no} onChange={set('model_no')} /></Field>
@@ -313,7 +332,6 @@ export default function ProductPage() {
             <Field label="Category"><Input value={form.category ?? ''} onChange={set('category')} /></Field>
           </div>
           <Field label="Photo web link (optional)"><Input value={form.photo_url ?? ''} onChange={set('photo_url')} placeholder="https://…" /></Field>
-          <Toggle checked={form.active} onChange={(v) => setForm({ ...form, active: v })} label="In use" description="Switched-off products are hidden when selling." />
         </Card>
       </div>
 
@@ -368,7 +386,8 @@ export default function ProductPage() {
                       {l.batch_status === 'incoming' && <Badge tone="amber">On the way</Badge>}
                     </p>
                   </div>
-                  <IconButton label="Edit prices" onClick={() => setEditLot(l)}><Pencil className="h-4 w-4" /></IconButton>
+                  <IconButton label="Edit prices" className="h-11 w-11" onClick={() => setEditLot(l)}><Pencil className="h-4 w-4" /></IconButton>
+                  <IconButton label="Delete this purchase" className="h-11 w-11" onClick={() => setDropLot(l)}><Trash2 className="h-4 w-4" /></IconButton>
                 </div>
                 <dl className="mt-2 grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
                   {[
@@ -394,6 +413,21 @@ export default function ProductPage() {
         )}
       </Card>
 
+      <DeleteItemsModal items={deleting} onClose={() => setDeleting([])} onDone={() => navigate('/products')} />
+      <Modal
+        open={!!dropLot}
+        onClose={() => setDropLot(null)}
+        title="Delete this purchase?"
+        footer={<>
+          <Button size="lg" variant="secondary" onClick={() => setDropLot(null)}>Cancel</Button>
+          <Button size="lg" variant="danger" loading={dropping} onClick={removeLot}>Delete</Button>
+        </>}
+      >
+        <p className="text-zinc-300">
+          <b className="text-white">Are you sure? This cannot be undone.</b> {dropLot?.lot_label}, its {formatNumber(dropLot?.stock_pieces ?? 0)} in stock and its prices are deleted.
+          If it already has sales, it is archived instead so old profit stays correct.
+        </p>
+      </Modal>
       <LotModal lot={editLot} onClose={() => setEditLot(null)} onSaved={() => { setEditLot(null); toast.success('Prices saved'); load() }} />
       <EditStockModal
         item={stockOpen ? { product_id: product.id, model_no: product.model_no } : null}

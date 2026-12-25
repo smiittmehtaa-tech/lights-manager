@@ -1,12 +1,14 @@
-import { ArrowRightLeft, Minus, Pencil, Plus, Search, Ship, Store, Trash2, Warehouse } from 'lucide-react'
+import { ArrowRightLeft, ListChecks, Minus, Pencil, Plus, Search, Ship, Store, Trash2, Warehouse } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { DeleteItemsModal, SelectBar, type Picked } from '../components/DeleteItems'
 import { EditStockModal } from '../components/EditStockModal'
+import { ItemSearch } from '../components/ItemSearch'
 import { ProductPhoto } from '../components/ProductPhoto'
 import { useToast } from '../components/Toast'
 import { Alert, Badge, Button, Card, EmptyState, Field, IconButton, Input, Modal, Select, Spinner, cx } from '../components/ui'
 import { useAuth } from '../lib/auth'
-import { errorText, fetchLocations, type Location } from '../lib/data'
+import { errorText, fetchLocations, toggled, type Location } from '../lib/data'
 import { formatDate, formatNumber, todayISO } from '../lib/format'
 import { supabase } from '../lib/supabase'
 
@@ -195,6 +197,8 @@ export default function StockPage() {
   const [items, setItems] = useState<StockItem[] | null>(null)
   const [moving, setMoving] = useState(false)
   const [editing, setEditing] = useState<{ product_id: string; model_no: string } | null>(null)
+  const [ticked, setTicked] = useState<Set<string> | null>(null) // selecting several
+  const [deleting, setDeleting] = useState<Picked[]>([])
   const [incoming, setIncoming] = useState<{ id: string; batch_date: string; expected_date: string | null; file_name: string | null; purchase_lots: { count: number }[] }[]>([])
   const [transfers, setTransfers] = useState<Transfer[]>([])
 
@@ -208,6 +212,7 @@ export default function StockPage() {
     setItems((data as StockItem[]) ?? [])
   }, [place, q, toast])
   useEffect(() => {
+    setTicked((t) => (t ? new Set() : t)) // never delete something that is no longer on the screen
     const t = setTimeout(load, 250)
     return () => clearTimeout(t)
   }, [load])
@@ -242,6 +247,7 @@ export default function StockPage() {
     }
     return [...m.values()]
   }, [items])
+  const shown = groups.slice(0, 300)
   const totalPcs = groups.reduce((s, g) => s + g.total, 0)
 
   async function undoTransfer(id: string) {
@@ -260,9 +266,14 @@ export default function StockPage() {
           <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Stock</h1>
           <p className="mt-1 text-zinc-400">{items ? `${formatNumber(groups.length)} items · ${formatNumber(totalPcs)} pieces` : 'What is where'}</p>
         </div>
-        {perms.transfer && (
-          <Button size="lg" icon={<ArrowRightLeft className="h-5 w-5" />} onClick={() => setMoving(true)}>Move goods</Button>
-        )}
+        <div className="flex gap-2">
+          {perms.manage && groups.length > 0 && !ticked && (
+            <Button size="lg" variant="secondary" icon={<ListChecks className="h-5 w-5" />} onClick={() => setTicked(new Set())}>Select</Button>
+          )}
+          {perms.transfer && (
+            <Button size="lg" icon={<ArrowRightLeft className="h-5 w-5" />} onClick={() => setMoving(true)}>Move goods</Button>
+          )}
+        </div>
       </div>
 
       {/* Place chips */}
@@ -282,10 +293,7 @@ export default function StockPage() {
         ))}
       </div>
 
-      <div className="relative mb-4">
-        <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-zinc-500" />
-        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search model or name" className="h-13 pl-12 text-lg" autoCapitalize="characters" />
-      </div>
+      <div className="mb-4"><ItemSearch big={false} value={q} onChange={setQ} locationId={place} onPick={(x) => setQ(x.model_no)} onEnter={() => {}} placeholder="Search model or name" /></div>
 
       <Card>
         {items === null ? (
@@ -296,7 +304,7 @@ export default function StockPage() {
           </EmptyState>
         ) : (
           <ul className="divide-y divide-white/[0.06]">
-            {groups.slice(0, 300).map((g) => {
+            {shown.map((g) => {
               const inner = (
                 <>
                   <ProductPhoto path={g.first.photo_path} link={g.first.photo_url} className="hidden h-16 w-16 sm:flex" />
@@ -316,15 +324,21 @@ export default function StockPage() {
               )
               return (
                 <li key={g.first.product_id} className="flex items-center pr-3 sm:pr-4">
-                  <Link to={`/price?q=${encodeURIComponent(g.first.model_no)}`} className="flex min-w-0 flex-1 items-center gap-3 py-3.5 pl-4 pr-3 hover:bg-white/[0.03] sm:gap-4 sm:pl-5">{inner}</Link>
-                  {perms.manage && (
-                    <button
-                      onClick={() => setEditing(g.first)}
-                      aria-label={`Edit stock of ${g.first.model_no}`}
-                      className="flex h-12 shrink-0 items-center gap-1.5 rounded-xl bg-white/[0.06] px-3.5 text-sm font-medium ring-1 ring-white/10 hover:bg-white/10"
-                    >
-                      <Pencil className="h-4 w-4" /> <span className="hidden sm:inline">Edit</span>
-                    </button>
+                  {ticked ? (
+                    <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 py-3.5 pl-4 pr-1 sm:pl-5">
+                      <input type="checkbox" checked={ticked.has(g.first.product_id)} onChange={() => setTicked(toggled(ticked, g.first.product_id))} className="h-6 w-6 shrink-0 accent-[#ed1c24]" />
+                      {inner}
+                    </label>
+                  ) : (
+                    <>
+                      <Link to={`/price?q=${encodeURIComponent(g.first.model_no)}`} className="flex min-w-0 flex-1 items-center gap-3 py-3.5 pl-4 pr-3 hover:bg-white/[0.03] sm:gap-4 sm:pl-5">{inner}</Link>
+                      {perms.manage && (
+                        <span className="flex shrink-0 gap-1.5">
+                          <IconButton label={`Edit stock of ${g.first.model_no}`} className="h-12 w-11 bg-white/[0.06] text-white ring-1 ring-white/10" onClick={() => setEditing(g.first)}><Pencil className="h-4 w-4" /></IconButton>
+                          <IconButton label={`Delete ${g.first.model_no}`} className="h-12 w-11 bg-white/[0.06] text-brand-300 ring-1 ring-white/10" onClick={() => setDeleting([g.first])}><Trash2 className="h-4 w-4" /></IconButton>
+                        </span>
+                      )}
+                    </>
                   )}
                 </li>
               )
@@ -378,6 +392,22 @@ export default function StockPage() {
         </Card>
       )}
 
+      {ticked && (
+        <SelectBar
+          count={ticked.size}
+          total={shown.length}
+          onCancel={() => setTicked(null)}
+          onAll={() => setTicked(new Set(ticked.size === shown.length ? [] : shown.map((g) => g.first.product_id)))}
+          onDelete={() => setDeleting(shown.filter((g) => ticked.has(g.first.product_id)).map((g) => g.first))}
+        />
+      )}
+      <DeleteItemsModal
+        items={deleting}
+        stock
+        place={locations.find((l) => l.id === place) ?? null}
+        onClose={() => setDeleting([])}
+        onDone={() => { setDeleting([]); setTicked(null); load() }}
+      />
       <EditStockModal item={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load() }} />
       <MoveModal
         open={moving}

@@ -6,6 +6,7 @@ import { Logo } from './components/Logo'
 import { Button, Spinner } from './components/ui'
 import { useAuth, type Perms } from './lib/auth'
 import AccountPage from './pages/AccountPage'
+import ArchivePage from './pages/ArchivePage'
 import BatchPage from './pages/BatchPage'
 import DashboardPage from './pages/DashboardPage'
 import ImportPage from './pages/ImportPage'
@@ -77,12 +78,13 @@ export default function App() {
         <Route path="account" element={<AccountPage />} />
         <Route path="price" element={<PricePage />} />
         <Route path="stock" element={<Only perm="stock"><StockPage /></Only>} />
-        <Route path="sales" element={<SalesPage />} />
+        <Route path="sales" element={<Only perm="sell"><SalesPage /></Only>} />
         <Route path="import" element={<Only perm="manage"><ImportPage /></Only>} />
         <Route path="shipments" element={<Only perm="manage"><ShipmentsPage /></Only>} />
         <Route path="shipments/:id" element={<Only perm="manage"><BatchPage /></Only>} />
         <Route path="products" element={<Only perm="manage"><ProductsPage /></Only>} />
         <Route path="products/:id" element={<Only perm="manage"><ProductPage /></Only>} />
+        <Route path="archive" element={<Only perm="manage"><ArchivePage /></Only>} />
         <Route path="count" element={<Only perm="manage"><CountPage /></Only>} />
         <Route path="vendors" element={<Only perm="manage"><VendorsPage /></Only>} />
         <Route path="reports" element={<Only perm="profit"><ReportsPage /></Only>} />

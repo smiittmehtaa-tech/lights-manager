@@ -10,9 +10,15 @@ export interface ManagedUser {
   active: boolean
   default_location_id: string | null
   created_at: string
+  profit_basis: 'landing' | 'wholesale' | null
+  can_sell: boolean
+  see_own_profit: boolean
+  can_edit_today: boolean
   last_sign_in_at: string | null
   is_main_owner: boolean
 }
+/** What one login may do (rules are enforced in the database). */
+export type Access = Pick<ManagedUser, 'profit_basis' | 'can_sell' | 'see_own_profit' | 'can_edit_today'>
 export interface Me {
   id: string
   is_main_owner: boolean
@@ -39,9 +45,9 @@ async function call<T>(body: Record<string, unknown>): Promise<T> {
 
 export const adminUsers = {
   list: () => call<{ users: ManagedUser[]; me: Me }>({ action: 'list' }),
-  create: (u: { full_name: string; login: string; password: string; role: Role; default_location_id: string | null }) =>
+  create: (u: { full_name: string; login: string; password: string; role: Role; default_location_id: string | null } & Access) =>
     call<{ ok: true; login: string }>({ action: 'create', ...u }),
-  update: (u: { id: string; full_name?: string; login?: string; role?: Role; active?: boolean; default_location_id?: string | null }) =>
+  update: (u: { id: string; full_name?: string; login?: string; role?: Role; active?: boolean; default_location_id?: string | null } & Partial<Access>) =>
     call<{ ok: true }>({ action: 'update', ...u }),
   setPassword: (id: string, password: string) => call<{ ok: true }>({ action: 'set_password', id, password }),
   remove: (id: string) => call<{ ok: true }>({ action: 'delete', id }),

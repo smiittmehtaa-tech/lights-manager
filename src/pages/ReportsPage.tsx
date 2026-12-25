@@ -10,13 +10,14 @@ import { errorText, fetchAll, fetchLocations, pickShop, type Location } from '..
 import { addDays, formatDate, formatINR, formatNumber, formatPct, profitPct, todayISO } from '../lib/format'
 import { supabase } from '../lib/supabase'
 
-type Basis = 'shop' | 'landing' | 'wholesale'
-type View = 'product' | 'day' | 'location' | 'lines'
-interface Totals { lines: number; pieces: number; amount: number; net_amount: number; cost: number; profit: number; missing_lines: number }
+type Basis = 'seller' | 'landing' | 'wholesale'
+type View = 'product' | 'day' | 'location' | 'user' | 'lines'
+interface Totals { lines: number; pieces: number; amount: number; net_amount: number; cost: number; profit: number; missing_lines: number; real_cost: number; real_profit: number; real_missing: number; margin: number; margin_cost: number; margin_lines: number }
 interface Group extends Totals { group_key: string; group_label: string }
 interface SaleLine {
   id: string; sale_date: string; location_name: string | null; model_no: string; product_name: string | null; bill_no: string | null
   customer_name: string | null; customer_city: string | null; pieces: number; unit_price: number; net_amount: number; cost: number | null; profit: number | null; entered_by: string | null
+  customer_phone: string | null; payment_mode: string | null; profit_basis: 'landing' | 'wholesale'; real_cost: number | null; real_profit: number | null; margin: number | null
 }
 
 const PERIODS = [['today', 'Today'], ['yesterday', 'Yesterday'], ['week', 'Last 7 days'], ['month', 'This month'], ['last', 'Last month'], ['custom', 'Choose dates']] as const
@@ -47,7 +48,12 @@ function Made({ locations }: { locations: Location[] }) {
   const [period, setPeriod] = useState<Period>(start)
   const [[from, to], setDates] = useState(range(start))
   const [shop, setShop] = useState('')
-  const [basis, setBasis] = useState<Basis>('shop')
+  const [basis, setBasis] = useState<Basis>('seller')
+  const [user, setUser] = useState('')
+  const [users, setUsers] = useState<{ id: string; full_name: string; login: string | null }[]>([])
+  useEffect(() => {
+    supabase!.from('profiles').select('id, full_name, login').order('full_name').then(({ data }) => setUsers(data ?? []))
+  }, [])
   const [view, setView] = useState<View>('product')
   const [totals, setTotals] = useState<Totals | null>(null)
   const [rows, setRows] = useState<Group[]>([])
@@ -57,7 +63,7 @@ function Made({ locations }: { locations: Location[] }) {
   const [version, setVersion] = useState(0)
   const [exporting, setExporting] = useState(false)
 
-  const args = useMemo(() => ({ p_from: from, p_to: to, p_location_id: shop || null, p_basis: basis }), [from, to, shop, basis])
+  const args = useMemo(() => ({ p_from: from, p_to: to, p_location_id: shop || null, p_basis: basis, p_user_id: user || null }), [from, to, shop, basis, user])
   const getLines = useCallback(() => fetchAll<SaleLine>((a, b) => supabase!.rpc('report_lines', args).range(a, b)), [args])
   const getGroups = useCallback((g: string) => fetchAll<Group>((a, b) => supabase!.rpc('report_grouped', { ...args, p_group: g }).range(a, b)), [args])
 
@@ -90,7 +96,7 @@ function Made({ locations }: { locations: Location[] }) {
   async function excel() {
     setExporting(true)
     try {
-      const [item, day, place, all] = await Promise.all([getGroups('product'), getGroups('day'), getGroups('location'), getLines()])
+      const [item, day, place, person, all] = await Promise.all([getGroups('product'), getGroups('day'), getGroups('location'), getGroups('user'), getLines()])
       const wb = XLSX.utils.book_new()
       const sheet = (name: string, data: (string | number | null)[][], widths: number[]) => {
         const ws = XLSX.utils.aoa_to_sheet(data)
@@ -98,15 +104,16 @@ function Made({ locations }: { locations: Location[] }) {
         XLSX.utils.book_append_sheet(wb, ws, name)
       }
       const group = (name: string, first: string, gs: Group[]) =>
-        sheet(name, [[first, 'Pieces', 'Sales ₹', 'Cost ₹', 'Profit ₹', 'Profit %', 'Sales without cost'], ...gs.map((g) => [g.group_label, Number(g.pieces), Number(g.net_amount), Number(g.cost), Number(g.profit), pct1(g.profit, g.cost), Number(g.missing_lines)])], [34, 9, 14, 14, 14, 10, 18])
+        sheet(name, [[first, 'Pieces', 'Sales ₹', 'Cost ₹', 'Profit ₹', 'Profit %', 'Sales without cost', 'Real profit ₹', 'Wholesale margin ₹'], ...gs.map((g) => [g.group_label, Number(g.pieces), Number(g.net_amount), Number(g.cost), Number(g.profit), pct1(g.profit, g.cost), Number(g.missing_lines), Number(g.real_profit), Number(g.margin)])], [34, 9, 14, 14, 14, 10, 18, 14, 18])
       const t = totals!
-      sheet('Summary', [['From', formatDate(from)], ['To', formatDate(to)], ['Shop', shopName], ['Profit counted on', basisText], [], ['Sales ₹', Number(t.net_amount)], ['Cost ₹', Number(t.cost)], ['Profit ₹', Number(t.profit)], ['Profit %', pct1(t.profit, t.cost)], ['Pieces', Number(t.pieces)], ['Sales without cost', Number(t.missing_lines)]], [22, 24])
+      sheet('Summary', [['From', formatDate(from)], ['To', formatDate(to)], ['Shop', shopName], ['User', userName], ['Profit counted on', basisText], [], ['Sales ₹', Number(t.net_amount)], ['Cost ₹', Number(t.cost)], ['Profit ₹', Number(t.profit)], ['Profit %', pct1(t.profit, t.cost)], ['Real profit ₹ (on landing)', Number(t.real_profit)], ['Real profit %', pct1(t.real_profit, t.real_cost)], ['Wholesale margin ₹', Number(t.margin)], ['Pieces', Number(t.pieces)], ['Sales without cost', Number(t.missing_lines)]], [22, 24])
       group('By item', 'Item', item)
       group('By day', 'Date', day)
       group('By shop', 'Shop', place)
-      sheet('All sales', [['Date', 'Shop', 'Model', 'Name', 'Pieces', 'Price each ₹', 'Sales ₹', 'Cost ₹', 'Profit ₹', 'Profit %', 'Bill', 'Customer', 'City', 'Entered by'],
-        ...all.map((l) => [formatDate(l.sale_date), l.location_name, l.model_no, l.product_name, Number(l.pieces), Number(l.unit_price), Number(l.net_amount), l.cost === null ? null : Number(l.cost), l.profit === null ? null : Number(l.profit), pct1(l.profit, l.cost), l.bill_no, l.customer_name, l.customer_city, l.entered_by])],
-        [12, 14, 22, 24, 8, 13, 13, 13, 13, 9, 10, 18, 14, 16])
+      group('By user', 'User', person)
+      sheet('All sales', [['Date', 'Shop', 'Model', 'Name', 'Pieces', 'Price each ₹', 'Sales ₹', 'Cost ₹', 'Profit ₹', 'Profit %', 'Bill', 'Customer', 'City', 'Entered by', 'Basis', 'Real profit ₹', 'Wholesale margin ₹', 'Phone', 'Payment'],
+        ...all.map((l) => [formatDate(l.sale_date), l.location_name, l.model_no, l.product_name, Number(l.pieces), Number(l.unit_price), Number(l.net_amount), l.cost === null ? null : Number(l.cost), l.profit === null ? null : Number(l.profit), pct1(l.profit, l.cost), l.bill_no, l.customer_name, l.customer_city, l.entered_by, l.profit_basis, l.real_profit === null ? null : Number(l.real_profit), l.margin === null ? null : Number(l.margin), l.customer_phone, l.payment_mode])],
+        [12, 14, 22, 24, 8, 13, 13, 13, 13, 9, 10, 18, 14, 16, 11, 14, 18, 14, 10])
       XLSX.writeFile(wb, `FL-Lights-profit-${from}-to-${to}.xlsx`)
     } catch (e) {
       toast.error(errorText(e))
@@ -116,11 +123,15 @@ function Made({ locations }: { locations: Location[] }) {
   }
 
   const shopName = shop ? (locations.find((l) => l.id === shop)?.name ?? '') : 'All shops'
-  const basisText = basis === 'shop' ? 'Each shop’s own setting' : basis === 'landing' ? 'Landing price' : 'Wholesale price'
+  const u1 = users.find((x) => x.id === user)
+  const userName = u1 ? u1.full_name || u1.login || '' : 'Everyone'
+  const basisText = basis === 'seller' ? 'Each user’s basis' : basis === 'landing' ? 'Landing price' : 'Wholesale price'
   const dates = from === to ? formatDate(from) : `${formatDate(from)} to ${formatDate(to)}`
   const list = view === 'lines'
-    ? lines.map((l) => ({ key: l.id, title: l.model_no, sub: `${formatDate(l.sale_date)} · ${l.location_name ?? ''}${l.customer_name ? ` · ${l.customer_name}` : ''}${l.customer_city ? ` · ${l.customer_city}` : ''}`, pieces: l.pieces, sales: l.net_amount, cost: l.cost, profit: l.profit, missing: 0 }))
-    : rows.map((g) => ({ key: g.group_key, title: g.group_label, sub: '', pieces: g.pieces, sales: g.net_amount, cost: g.cost, profit: Number(g.missing_lines) === Number(g.lines) ? null : g.profit, missing: Number(g.missing_lines) }))
+    ? lines.map((l) => ({ key: l.id, title: l.model_no, sub: `${formatDate(l.sale_date)} · ${l.location_name ?? ''}${l.customer_name ? ` · ${l.customer_name}` : ''}${l.customer_city ? ` · ${l.customer_city}` : ''}${l.entered_by && users.length > 1 ? ` · by ${l.entered_by}` : ''}`, pieces: l.pieces, sales: l.net_amount, cost: l.cost, profit: l.profit, missing: 0, real: l.real_profit, realCost: l.real_cost, margin: l.margin }))
+    : rows.map((g) => ({ key: g.group_key, title: g.group_label, sub: '', pieces: g.pieces, sales: g.net_amount, cost: g.cost, profit: Number(g.missing_lines) === Number(g.lines) ? null : g.profit, missing: Number(g.missing_lines), real: Number(g.real_missing) === Number(g.lines) ? null : g.real_profit, realCost: g.real_cost, margin: Number(g.margin) || null }))
+  // the second figure only says something new when it isn't already the main one
+  const showReal = perms.landing && !!totals && basis !== 'landing' && (basis === 'wholesale' || Number(totals.margin_lines) > 0)
   const pct = totals ? profitPct(totals.profit, totals.cost) : null
 
   return (
@@ -139,25 +150,33 @@ function Made({ locations }: { locations: Location[] }) {
             <Field label="To"><Input type="date" value={to} min={from} max={todayISO()} onChange={(e) => e.target.value && setDates([from, e.target.value])} /></Field>
           </div>
         )}
-        <div className="mb-4 grid grid-cols-2 gap-3 sm:max-w-md">
+        <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
           <Field label="Shop">
             <Select value={shop} onChange={(e) => setShop(e.target.value)}>
               <option value="">All shops</option>
               {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
             </Select>
           </Field>
-          <Field label="Profit counted on">
+          {users.length > 1 && (
+            <Field label="User">
+              <Select value={user} onChange={(e) => setUser(e.target.value)}>
+                <option value="">Everyone</option>
+                {users.map((u) => <option key={u.id} value={u.id}>{u.full_name || u.login}</option>)}
+              </Select>
+            </Field>
+          )}
+          <div className="col-span-2 sm:col-span-1"><Field label="Profit counted on">
             <Select value={basis} onChange={(e) => setBasis(e.target.value as Basis)}>
-              <option value="shop">Shop’s setting</option>
+              <option value="seller">Each user’s basis</option>
               <option value="landing">Landing price</option>
               <option value="wholesale">Wholesale price</option>
             </Select>
-          </Field>
+          </Field></div>
         </div>
 
         {error && <div className="mb-4"><Alert>{error}</Alert></div>}
         <Card className={cx('mb-4 p-5 transition-opacity sm:p-6', loading && 'opacity-60')}>
-          <p className="text-zinc-400">Profit · {dates} · {shopName}</p>
+          <p className="text-zinc-400">Profit · {dates} · {shopName}{user && ` · ${userName}`}</p>
           <p className={cx('tabular mt-1 flex flex-wrap items-baseline gap-x-4 font-extrabold tracking-tight', totals && Number(totals.profit) < 0 ? 'text-brand-400' : 'text-emerald-300')}>
             <span className="text-5xl">{totals ? formatINR(totals.profit, true) : '…'}</span>
             {pct !== null && <span className="text-3xl">{formatPct(pct)}</span>}
@@ -168,6 +187,21 @@ function Made({ locations }: { locations: Location[] }) {
                 <div key={k} className="min-w-0"><dt className="text-sm text-zinc-400">{k}</dt><dd className="tabular text-lg font-semibold sm:text-xl">{v}</dd></div>
               ))}
             </dl>
+          )}
+          {totals && showReal && (
+            <div className="mt-4 grid gap-3 border-t border-white/[0.07] pt-4 sm:grid-cols-2">
+              <div>
+                <p className="text-sm text-zinc-400">Your real profit (selling − landing)</p>
+                <Profit profit={totals.real_profit} cost={totals.real_cost} className="text-2xl" />
+                {Number(totals.real_missing) > 0 && <p className="text-sm text-amber-300">{totals.real_missing} without landing, not counted</p>}
+              </div>
+              {Number(totals.margin_lines) > 0 && (
+                <div>
+                  <p className="text-sm text-zinc-400">Your wholesale margin (wholesale − landing)</p>
+                  <Profit profit={totals.margin} cost={totals.margin_cost} className="text-2xl" />
+                </div>
+              )}
+            </div>
           )}
           <p className="mt-3 text-sm text-zinc-500">% is profit on cost: bought at ₹100, sold at ₹140 is 40%.</p>
         </Card>
@@ -183,7 +217,7 @@ function Made({ locations }: { locations: Location[] }) {
           </div>
         )}
 
-        <Segmented value={view} onChange={setView} options={[{ value: 'product', label: 'Items' }, { value: 'day', label: 'Days' }, { value: 'location', label: 'Shops' }, { value: 'lines', label: 'All sales' }]} />
+        <Segmented value={view} onChange={setView} options={[{ value: 'product', label: 'Items' }, { value: 'day', label: 'Days' }, { value: 'location', label: 'Shops' }, { value: 'user', label: 'Users' }, { value: 'lines', label: 'Sales' }]} />
         <Card className={cx('mt-3 transition-opacity', loading && 'opacity-60')}>
           {loading && !totals ? (
             <div className="flex justify-center py-14"><Spinner /></div>
@@ -199,7 +233,11 @@ function Made({ locations }: { locations: Location[] }) {
                     <p className="font-semibold break-words">{r.title} {r.missing > 0 && r.profit !== null && <Badge tone="amber">{r.missing} without cost</Badge>}</p>
                     <p className="tabular text-sm text-zinc-400">{r.sub ? `${r.sub} · ` : ''}{formatNumber(r.pieces)} pcs · sold {formatINR(r.sales, true)}</p>
                   </div>
-                  <Profit profit={r.profit} cost={r.cost} className="text-lg" />
+                  <div className="shrink-0 text-right">
+                    <Profit profit={r.profit} cost={r.cost} className="text-lg" />
+                    {showReal && <p className="text-sm text-zinc-400">real <Profit profit={r.real} cost={r.realCost} /></p>}
+                    {showReal && r.margin !== null && <p className="tabular text-sm text-zinc-400">margin {formatINR(r.margin, true)}</p>}
+                  </div>
                 </li>
               ))}
             </ul>
@@ -217,7 +255,7 @@ function Made({ locations }: { locations: Location[] }) {
       {/* what goes on paper */}
       <div className="hidden bg-white text-black print:block">
         <h1 className="text-2xl font-bold">FL Lights · Profit</h1>
-        <p>{dates} · {shopName} · counted on: {basisText}</p>
+        <p>{dates} · {shopName}{user && ` · ${userName}`} · counted on: {basisText}</p>
         {totals && <p className="my-3 text-lg"><b>Profit {formatINR(totals.profit, true)} ({formatPct(pct)})</b> · Sales {formatINR(totals.net_amount, true)} · Cost {formatINR(totals.cost, true)}{Number(totals.missing_lines) > 0 && ` · ${totals.missing_lines} without cost, not counted`}</p>}
         <table className="tabular w-full border-collapse text-left">
           <thead><tr>{['', 'Pieces', 'Sales', 'Cost', 'Profit', '%'].map((h, i) => <th key={h} className={cx('border-b-2 border-black py-1', i > 0 && 'text-right')}>{h}</th>)}</tr></thead>
@@ -249,7 +287,7 @@ function PerItem({ locations }: { locations: Location[] }) {
   useEffect(() => setShop(pickShop(locations, profile?.default_location_id)), [locations, profile?.default_location_id])
   useEffect(() => {
     fetchAll<LotRow>((a, b) =>
-      supabase!.from('lots_v').select('id, product_id, model_no, product_name, batch_date, created_at, landing_cost_per_piece, wholesale_price_per_piece, stock_pieces').order('batch_date', { ascending: false }).order('created_at', { ascending: false }).order('id').range(a, b),
+      supabase!.from('lots_v').select('id, product_id, model_no, product_name, batch_date, created_at, landing_cost_per_piece, wholesale_price_per_piece, stock_pieces').is('archived_at', null).order('batch_date', { ascending: false }).order('created_at', { ascending: false }).order('id').range(a, b),
     ).then(setLots, (e) => {
       setError(errorText(e))
       setLots([])

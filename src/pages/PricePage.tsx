@@ -1,7 +1,8 @@
-import { Boxes, Pencil, ReceiptIndianRupee, Search, Ship, X } from 'lucide-react'
+import { Boxes, Pencil, ReceiptIndianRupee, Search, Ship } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { EditStockModal } from '../components/EditStockModal'
+import { ItemSearch } from '../components/ItemSearch'
 import { ProductPhoto } from '../components/ProductPhoto'
 import { Profit } from '../components/Profit'
 import { Badge, Button, Card, EmptyState, Spinner, cx } from '../components/ui'
@@ -51,10 +52,10 @@ function LotPrices({ lot, locations, title }: { lot: PriceRow; locations: Locati
   const { perms } = useAuth()
   const prices = lot.prices ?? []
   // cost used by a shop: landing or wholesale, as set in Settings
-  const costAt = (id: string) => (locations.find((l) => l.id === id)?.profit_basis === 'wholesale' ? lot.wholesale : lot.landing)
+  const costAt = (id: string) => (!perms.manage ? lot.landing ?? lot.wholesale : locations.find((l) => l.id === id)?.profit_basis === 'wholesale' ? lot.wholesale : lot.landing)
   const gain = (price: number, id: string) => {
     const cost = costAt(id)
-    return perms.profit && cost != null ? <Profit profit={price - Number(cost)} cost={Number(cost)} /> : null
+    return perms.own_profit && cost != null ? <Profit profit={price - Number(cost)} cost={Number(cost)} /> : null
   }
   const same = prices.length > 0 && prices.every((p) => p.quote === prices[0].quote && p.final === prices[0].final && costAt(p.location_id) === costAt(prices[0].location_id))
   return (
@@ -143,9 +144,11 @@ function ItemCard({ head, lots, locations, onEdit }: { head: PriceRow; lots: Pri
       )}
 
       <div className="mt-3 flex flex-wrap gap-2">
-        <Link to={`/sales?q=${encodeURIComponent(head.model_no)}`} className="flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-brand-500 px-4 font-medium whitespace-nowrap text-white hover:bg-brand-600">
-          <ReceiptIndianRupee className="h-5 w-5" /> Sell
-        </Link>
+        {perms.sell && (
+          <Link to={`/sales?item=${head.product_id}`} className="flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-brand-500 px-4 font-medium whitespace-nowrap text-white hover:bg-brand-600">
+            <ReceiptIndianRupee className="h-5 w-5" /> Sell
+          </Link>
+        )}
         {perms.manage && (
           <>
             <Button variant="secondary" size="lg" className="flex-1" icon={<Boxes className="h-5 w-5" />} onClick={onEdit}>Edit stock</Button>
@@ -174,6 +177,8 @@ function ItemCard({ head, lots, locations, onEdit }: { head: PriceRow; lots: Pri
 export default function PricePage() {
   const [params, setParams] = useSearchParams()
   const [q, setQ] = useState(params.get('q') ?? '')
+  const [text, setText] = useState(q)
+  const [only, setOnly] = useState<string | null>(null) // one item picked from the suggestions
   const [rows, setRows] = useState<PriceRow[] | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -207,7 +212,7 @@ export default function PricePage() {
         setError(null)
         setRows((data as PriceRow[]) ?? [])
       }
-    }, 300)
+    }, 0)
     return () => {
       alive = false
       clearTimeout(t)
@@ -218,43 +223,26 @@ export default function PricePage() {
   const products = useMemo(() => {
     const map = new Map<string, { head: PriceRow; lots: PriceRow[] }>()
     for (const r of rows ?? []) {
+      if (only && r.product_id !== only) continue
       if (!map.has(r.product_id)) map.set(r.product_id, { head: r, lots: [] })
       map.get(r.product_id)!.lots.push(r)
     }
     // newest lot first — that is usually the price wanted today
     for (const p of map.values()) p.lots.sort((a, b) => b.lot_no - a.lot_no)
     return [...map.values()]
-  }, [rows])
+  }, [rows, only])
 
   return (
     <div className="animate-fade-up">
       <h1 className="mb-4 hidden text-2xl font-semibold tracking-tight lg:block">Check price</h1>
       <div className="sticky top-[57px] z-10 -mx-4 bg-[#0b0b0d]/95 px-4 pb-3 pt-1 backdrop-blur lg:static lg:mx-0 lg:bg-transparent lg:px-0">
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-5 top-1/2 h-6 w-6 -translate-y-1/2 text-zinc-500" />
-          <input
-            ref={inputRef}
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Type model number or name…"
-            autoCapitalize="characters"
-            autoCorrect="off"
-            spellCheck={false}
-            className="h-16 w-full rounded-2xl border-0 bg-zinc-900 pl-14 pr-14 text-xl text-white ring-1 ring-white/10 outline-none placeholder:text-base placeholder:text-zinc-500 focus:ring-2 focus:ring-brand-500"
-          />
-          {q && (
-            <button
-              onClick={() => {
-                setQ('')
-                inputRef.current?.focus()
-              }}
-              className="absolute right-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-xl text-zinc-400 hover:bg-white/10"
-              aria-label="Clear"
-            >
-              <X className="h-5 w-5" />
-            </button>
-          )}
-        </div>
+        <ItemSearch
+          inputRef={inputRef}
+          value={text}
+          onChange={(v) => { setText(v); if (!v) setQ('') }}
+          onPick={(s) => { setText(s.model_no); setOnly(s.product_id); setQ(s.model_no) }}
+          onEnter={() => { setOnly(null); setQ(text) }}
+        />
       </div>
 
       <div className="mt-3 space-y-4">
@@ -264,14 +252,14 @@ export default function PricePage() {
             <Spinner />
           </div>
         )}
-        {!q.trim() && (
+        {!q.trim() && !text.trim() && (
           <EmptyState icon={<Search className="h-6 w-6" />} title="Type a model number">
             For example <b className="text-zinc-300">TD-101</b>. Spaces and dashes don’t matter.
           </EmptyState>
         )}
         {rows && rows.length === 0 && q.trim() && !loading && (
           <EmptyState icon={<Search className="h-6 w-6" />} title={`Nothing found for “${q.trim()}”`}>
-            Check the model number, or or upload its Excel first.
+            Check the model number, or upload its Excel first.
           </EmptyState>
         )}
         {products.map(({ head, lots }) => (

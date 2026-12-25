@@ -13,6 +13,7 @@ export interface Profile {
   default_location_id: string | null
   active: boolean
   is_main_owner: boolean
+  profit_basis: 'landing' | 'wholesale' | null
 }
 
 /** What the logged-in person may see/do. Owners: everything. */
@@ -21,18 +22,22 @@ export interface Perms {
   wholesale: boolean
   rmb: boolean
   vendor: boolean
+  /** owner reports */
   profit: boolean
+  /** profit on the person's own sales */
+  own_profit: boolean
+  sell: boolean
   selling_prices: boolean
   stock: boolean
   transfer: boolean
   manage: boolean // owner: import, products, vendors, users, settings
 }
 const ALL_PERMS: Perms = {
-  landing: true, wholesale: true, rmb: true, vendor: true, profit: true,
+  landing: true, wholesale: true, rmb: true, vendor: true, profit: true, own_profit: true, sell: true,
   selling_prices: true, stock: true, transfer: true, manage: true,
 }
 const NO_PERMS: Perms = {
-  landing: false, wholesale: false, rmb: false, vendor: false, profit: false,
+  landing: false, wholesale: false, rmb: false, vendor: false, profit: false, own_profit: false, sell: false,
   selling_prices: false, stock: false, transfer: false, manage: false,
 }
 
@@ -87,16 +92,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const role = (p as Profile | null)?.role
     if (role === 'owner') setPerms(ALL_PERMS)
     else if (role) {
-      const { data: rp } = await supabase.from('role_permissions').select('*').eq('role', role).maybeSingle()
-      setPerms(
-        rp
-          ? {
-              landing: rp.see_landing, wholesale: rp.see_wholesale, rmb: rp.see_rmb, vendor: rp.see_vendor,
-              profit: rp.see_profit, selling_prices: rp.see_selling_prices, stock: rp.see_stock,
-              transfer: rp.can_transfer, manage: false,
-            }
-          : NO_PERMS,
-      )
+      const { data: mine } = await supabase.rpc('my_perms')
+      setPerms({ ...NO_PERMS, ...(mine as Partial<Perms> | null), manage: false })
     } else setPerms(NO_PERMS)
     setSettings((st as AppSettings) ?? null)
     setBlocked(!p || !(p as Profile).active)
@@ -175,4 +172,4 @@ export function useAuth() {
   return ctx
 }
 
-export const roleLabel: Record<Role, string> = { owner: 'Owner', admin: 'Admin', staff: 'Staff' }
+export const roleLabel: Record<Role, string> = { owner: 'Owner', admin: 'Admin', staff: 'Shop' }

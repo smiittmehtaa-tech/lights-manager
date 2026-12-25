@@ -34,8 +34,8 @@ import {
   Select,
   Spinner,
   cx,
-} from '../components/ui'
-import { adminUsers, type ManagedUser, type Me } from '../lib/adminUsers'
+  Toggle } from '../components/ui'
+import { adminUsers, type Access, type ManagedUser, type Me } from '../lib/adminUsers'
 import { roleLabel, useAuth, type Role } from '../lib/auth'
 import { formatDateTime } from '../lib/format'
 import { APP_URL, USERNAME_RE, generatePassword } from '../lib/logins'
@@ -51,7 +51,7 @@ const roleTone: Record<Role, 'brand' | 'dark' | 'zinc'> = { owner: 'brand', admi
 const roleHelp: Record<Role, string> = {
   owner: 'Sees and can change everything, in every shop: prices, profit, imports, users and settings.',
   admin: 'Sees what you allow in Settings → “Who can see what” (by default wholesale price and stock). Cannot change anything important.',
-  staff: 'Enters sales and sees stock (as allowed in Settings). Never sees landing price, profit or vendor names.',
+  staff: 'For one shop or person. Sells in its own shop and sees only its own sales. Never sees landing price.',
 }
 
 function validLogin(v: string) {
@@ -171,6 +171,8 @@ function CredentialsModal({
 }
 
 // ------------------------------------------------------------------ add / edit user
+const NEW_ACCESS: Access = { profit_basis: 'landing', can_sell: true, see_own_profit: false, can_edit_today: true }
+
 function UserFormModal({
   open,
   user,
@@ -194,12 +196,14 @@ function UserFormModal({
   const [login, setLogin] = useState('')
   const [role, setRole] = useState<Role>('staff')
   const [shop, setShop] = useState('')
+  const [access, setAccess] = useState<Access>(NEW_ACCESS)
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     if (!open) return
+    setAccess(user ? { profit_basis: user.profit_basis ?? 'landing', can_sell: user.can_sell, see_own_profit: user.see_own_profit, can_edit_today: user.can_edit_today } : NEW_ACCESS)
     setName(user?.full_name ?? '')
     setLogin(user?.login ?? '')
     setRole(user?.role ?? 'staff')
@@ -215,6 +219,9 @@ function UserFormModal({
     const loginErr = validLogin(login)
     if (loginErr) return setError(loginErr)
     if (!user && password.length < 6) return setError('Password must be at least 6 characters.')
+    if (!isOwner && role === 'staff' && !shop) return setError('Please choose the shop of this login.')
+    // on landing basis profit is never shown: price minus profit would tell the landing price
+    const rights: Access = { ...access, see_own_profit: access.see_own_profit && access.profit_basis === 'wholesale' }
     setBusy(true)
     try {
       if (!user) {
@@ -224,6 +231,7 @@ function UserFormModal({
           password,
           role,
           default_location_id: shop || null,
+          ...(role === 'owner' ? NEW_ACCESS : rights),
         })
         onSaved({ name: name.trim(), login: r.login, password })
       } else {
@@ -231,7 +239,7 @@ function UserFormModal({
           id: user.id,
           full_name: name.trim(),
           ...(login.trim().toLowerCase() !== user.login ? { login: login.trim().toLowerCase() } : {}),
-          ...(isOwner ? {} : { role, default_location_id: shop || null }),
+          ...(isOwner ? {} : { role, default_location_id: shop || null, ...(role === 'owner' ? {} : rights) }),
         })
         toast.success('Changes saved')
         onSaved()
@@ -286,7 +294,7 @@ function UserFormModal({
                 value={role}
                 onChange={setRole}
                 options={[
-                  { value: 'staff' as Role, label: 'Staff' },
+                  { value: 'staff' as Role, label: 'Shop' },
                   { value: 'admin' as Role, label: 'Admin' },
                   ...(me?.is_main_owner ? [{ value: 'owner' as Role, label: 'Owner' }] : []),
                 ]}
@@ -296,9 +304,9 @@ function UserFormModal({
                 {roleHelp[role]}
               </p>
             </div>
-            <Field label="Usual shop / location" hint="Pre-selected when this person enters a sale.">
+            <Field label={role === 'staff' ? 'Shop' : 'Usual shop'} hint={role === 'staff' ? 'This login can sell only here, and sees only its own sales.' : 'Already chosen when this person enters a sale.'}>
               <Select value={shop} onChange={(e) => setShop(e.target.value)}>
-                <option value="">No fixed shop</option>
+                <option value="">{role === 'staff' ? 'Choose the shop…' : 'No fixed shop'}</option>
                 {locations
                   .filter((l) => l.active || l.id === shop)
                   .map((l) => (
@@ -308,6 +316,28 @@ function UserFormModal({
                   ))}
               </Select>
             </Field>
+            {role !== 'owner' && (
+              <div className="space-y-4 rounded-2xl bg-white/[0.03] p-4 ring-1 ring-white/[0.07]">
+                <div>
+                  <span className="mb-1.5 block text-sm font-medium text-zinc-200">Profit counted on</span>
+                  <Segmented
+                    value={access.profit_basis ?? 'landing'}
+                    onChange={(b) => setAccess({ ...access, profit_basis: b })}
+                    options={[{ value: 'landing' as const, label: 'Landing price' }, { value: 'wholesale' as const, label: 'Wholesale price' }]}
+                  />
+                  {role === 'staff' && (
+                    <p className="mt-2 text-sm text-zinc-400">
+                      {access.profit_basis === 'wholesale' ? 'This login sees the wholesale price. It never sees landing.' : 'This login sees no cost price at all.'}
+                    </p>
+                  )}
+                </div>
+                <Toggle checked={access.can_sell} onChange={(v) => setAccess({ ...access, can_sell: v })} label="Can add sales" />
+                {role === 'staff' && (access.profit_basis === 'wholesale'
+                  ? <Toggle checked={access.see_own_profit} onChange={(v) => setAccess({ ...access, see_own_profit: v })} label="Can see own profit" />
+                  : <p className="text-sm text-zinc-500">Own profit can’t be shown on landing basis: price minus profit would tell your landing price.</p>)}
+                <Toggle checked={access.can_edit_today} onChange={(v) => setAccess({ ...access, can_edit_today: v })} label="Can change or delete own sales of today" />
+              </div>
+            )}
           </>
         )}
 
@@ -490,7 +520,7 @@ export default function UsersPage() {
       { label: 'Total', value: u.length },
       { label: 'Owners', value: u.filter((x) => x.role === 'owner').length },
       { label: 'Admins', value: u.filter((x) => x.role === 'admin').length },
-      { label: 'Staff', value: u.filter((x) => x.role === 'staff').length },
+      { label: 'Shops', value: u.filter((x) => x.role === 'staff').length },
       { label: 'Switched off', value: u.filter((x) => !x.active).length },
     ]
   }, [users])
@@ -703,10 +733,10 @@ export default function UsersPage() {
       >
         {confirm?.kind === 'delete' ? (
           <>
-            <b>{confirm.user.full_name}</b> will be removed for ever. Their past sales stay saved.
+            <b>{confirm.user.full_name}</b> will be removed for ever. This works only if the person has no sales saved.
             <br />
             <br />
-            Tip: <b>Switch off</b> is usually better — it keeps their name on old sales and can be undone.
+            Tip: <b>Switch off</b> is usually better. It can be undone.
           </>
         ) : confirm?.user.active ? (
           <>
