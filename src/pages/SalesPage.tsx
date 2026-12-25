@@ -4,11 +4,23 @@ import { useSearchParams } from 'react-router-dom'
 import { ItemSearch } from '../components/ItemSearch'
 import { Profit } from '../components/Profit'
 import { useToast } from '../components/Toast'
-import { Alert, Badge, Button, Card, EmptyState, Field, IconButton, Input, Modal, Select, Spinner, Toggle, cx } from '../components/ui'
+import { Alert, Badge, Button, Card, EmptyState, Field, IconButton, Input, Modal, Segmented, Select, Spinner, Toggle, cx } from '../components/ui'
 import { useAuth } from '../lib/auth'
 import { errorText, fetchLocations, pickShop, rememberShop, type Location } from '../lib/data'
 import { formatDate, formatINR, formatNumber, todayISO } from '../lib/format'
 import { supabase } from '../lib/supabase'
+
+type Basis = 'landing' | 'wholesale'
+
+/** Which price the profit of this sale is counted on (owners, and admins if the owner allows). */
+function BasisChoice({ value, onChange }: { value: Basis; onChange: (b: Basis) => void }) {
+  return (
+    <div>
+      <span className="mb-1.5 block text-sm font-medium text-zinc-200">Count profit on</span>
+      <Segmented value={value} onChange={onChange} options={[{ value: 'landing' as const, label: 'Landing price' }, { value: 'wholesale' as const, label: 'Wholesale price' }]} />
+    </div>
+  )
+}
 
 interface Lot {
   lot_id: string
@@ -24,6 +36,10 @@ interface Lot {
   quote_price: number | null
   final_price: number | null
   cost: number | null
+  /** only for people who may choose the basis */
+  basis: Basis | null
+  landing_cost: number | null
+  wholesale_cost: number | null
 }
 /** One line of the bill. Numbers stay as typed text until saving. */
 interface Line {
@@ -71,19 +87,21 @@ interface Sale {
   payment_mode: Pay | null
   cost: number | null
   profit: number | null
+  profit_basis: Basis | null
   entered_by: string | null
   can_edit: boolean
 }
 
 function EditSale({ sale, locations, fixedShop, onClose, onDone }: { sale: Sale | null; locations: Location[]; fixedShop: boolean; onClose: () => void; onDone: () => void }) {
   const toast = useToast()
-  const [f, setF] = useState({ date: '', loc: '', qty: '', price: '', bill: '', ret: false, name: '', phone: '', pay: '' as Pay, note: '' })
+  const { perms } = useAuth()
+  const [f, setF] = useState({ date: '', loc: '', qty: '', price: '', bill: '', ret: false, name: '', phone: '', pay: '' as Pay, note: '', basis: 'landing' as Basis })
   const [busy, setBusy] = useState<'save' | 'delete' | null>(null)
   const [sure, setSure] = useState(false)
   const [error, setError] = useState<string | null>(null)
   useEffect(() => {
     if (!sale) return
-    setF({ date: sale.sale_date, loc: sale.location_id ?? '', qty: String(sale.quantity), price: String(Number(sale.unit_price)), bill: sale.bill_no ?? '', ret: sale.is_return, name: sale.customer_name ?? '', phone: sale.customer_phone ?? '', pay: sale.payment_mode ?? '', note: sale.notes ?? '' })
+    setF({ date: sale.sale_date, loc: sale.location_id ?? '', qty: String(sale.quantity), price: String(Number(sale.unit_price)), bill: sale.bill_no ?? '', ret: sale.is_return, name: sale.customer_name ?? '', phone: sale.customer_phone ?? '', pay: sale.payment_mode ?? '', note: sale.notes ?? '', basis: sale.profit_basis ?? 'landing' })
     setSure(false)
     setError(null)
   }, [sale])
@@ -96,6 +114,7 @@ function EditSale({ sale, locations, fixedShop, onClose, onDone }: { sale: Sale 
       p_sale_id: sale!.id, p_sale_date: f.date, p_location_id: f.loc, p_bill_no: f.bill, p_lot_id: sale!.lot_id, p_sale_unit: sale!.sale_unit,
       p_quantity: qty, p_unit_price: Number(f.price), p_is_return: f.ret, p_gst_included: sale!.gst_included, p_notes: f.note,
       p_customer: { name: f.name, phone: f.phone, payment: f.pay },
+      p_basis: perms.choose_basis ? f.basis : null,
     })
     setBusy(null)
     if (error) return setError(errorText(error))
@@ -134,6 +153,7 @@ function EditSale({ sale, locations, fixedShop, onClose, onDone }: { sale: Sale 
           </Field>
           <Field label="Date"><Input type="date" max={todayISO()} value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></Field>
         </div>
+        {perms.choose_basis && <BasisChoice value={f.basis} onChange={(basis) => setF({ ...f, basis })} />}
         <PayButtons value={f.pay} onChange={(pay) => setF({ ...f, pay })} />
         <div className="grid grid-cols-2 gap-4">
           <Field label="Customer"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
@@ -157,6 +177,7 @@ export default function SalesPage() {
   const [date, setDate] = useState(todayISO())
   const [q, setQ] = useState('')
   const [bill, setBill] = useState<Line[]>([])
+  const [picked, setPicked] = useState<Basis | null>(null) // null = the usual one for this shop
   const [adding, setAdding] = useState(false)
   const [more, setMore] = useState(false)
   const [info, setInfo] = useState({ bill_no: '', name: '', phone: '', city: '', note: '', pay: '' as Pay, gst: false })
@@ -214,8 +235,10 @@ export default function SalesPage() {
   const gstDiv = info.gst && settings ? 1 + Number(settings.gst_rate) / 100 : 1
   const shopName = locations.find((l) => l.id === shop)?.name ?? ''
 
+  const basis: Basis = picked ?? bill[0]?.lots[0].basis ?? 'landing'
   const calc = bill.map((b) => {
     const lot = b.lots.find((l) => l.lot_id === b.lotId)!
+    const each = perms.choose_basis ? (basis === 'wholesale' ? lot.wholesale_cost : lot.landing_cost) : lot.cost
     const n = Number(b.qty) || 0
     const p = Number(b.price) || 0
     const sign = b.isReturn ? -1 : 1
@@ -223,8 +246,8 @@ export default function SalesPage() {
     return {
       lot,
       total: sign * n * p,
-      cost: lot.cost === null ? null : sign * n * Number(lot.cost),
-      profit: lot.cost === null || b.price.trim() === '' ? null : sign * n * (p / gstDiv - Number(lot.cost)),
+      cost: each === null ? null : sign * n * Number(each),
+      profit: each === null || b.price.trim() === '' ? null : sign * n * (p / gstDiv - Number(each)),
       short: !b.isReturn && lot.here_pieces !== null && inBill > lot.here_pieces,
       low: !b.isReturn && b.price.trim() !== '' && lot.final_price !== null && p < Number(lot.final_price),
     }
@@ -253,12 +276,14 @@ export default function SalesPage() {
       p_customer_phone: info.phone,
       p_payment_mode: info.pay || null,
       p_note: info.note,
+      p_basis: perms.choose_basis ? basis : null,
       p_items: bill.map((b) => ({ lot_id: b.lotId, sale_unit: 'piece', quantity: Number(b.qty), unit_price: Number(b.price), is_return: b.isReturn, gst_included: info.gst })),
     })
     setSaving(false)
     if (error) return setError(errorText(error))
     toast.success(`Sale saved · ${formatINR(billTotal, true)}`)
     setBill([])
+    setPicked(null)
     setMore(false)
     setInfo((i) => ({ bill_no: '', name: '', phone: '', city: '', note: '', pay: '', gst: i.gst }))
     loadSales()
@@ -314,7 +339,7 @@ export default function SalesPage() {
                     </div>
                     <div className="mt-2.5 flex flex-wrap items-baseline justify-between gap-x-4">
                       <span className="tabular text-xl font-bold">{formatINR(c.total, true)}</span>
-                      {perms.own_profit && (c.lot.cost === null || b.price.trim() !== '') && <Profit profit={c.profit} cost={c.cost} className="text-lg" />}
+                      {perms.own_profit && (c.cost === null || b.price.trim() !== '') && <Profit profit={c.profit} cost={c.cost} className="text-lg" />}
                     </div>
                     {c.short && <p className="mt-1 text-sm text-amber-300">Only {formatNumber(Math.max(0, c.lot.here_pieces ?? 0))} in stock at {shopName}. You can still sell it.</p>}
                     {c.low && <p className="mt-1 text-sm text-amber-300">Below the final price of {formatINR(c.lot.final_price, true)}.</p>}
@@ -331,6 +356,10 @@ export default function SalesPage() {
               })}
             </ul>
             <div className="space-y-4 border-t border-white/[0.08] p-4 sm:p-5">
+              <Button size="lg" variant="secondary" className="w-full" icon={<Plus className="h-5 w-5" />} onClick={() => { window.scrollTo({ top: 0, behavior: 'smooth' }); searchBox.current?.focus({ preventScroll: true }) }}>
+                Add another item
+              </Button>
+              {perms.choose_basis && <BasisChoice value={basis} onChange={setPicked} />}
               <button type="button" onClick={() => setMore((m) => !m)} aria-expanded={more} className="flex min-h-11 items-center gap-1.5 text-zinc-300">
                 <ChevronDown className={cx('h-5 w-5 transition-transform', more && 'rotate-180')} /> Customer, payment and note (optional)
               </button>

@@ -27,17 +27,19 @@ export interface Perms {
   /** profit on the person's own sales */
   own_profit: boolean
   sell: boolean
+  /** may pick landing / wholesale at the end of a sale */
+  choose_basis: boolean
   selling_prices: boolean
   stock: boolean
   transfer: boolean
   manage: boolean // owner: import, products, vendors, users, settings
 }
 const ALL_PERMS: Perms = {
-  landing: true, wholesale: true, rmb: true, vendor: true, profit: true, own_profit: true, sell: true,
+  landing: true, wholesale: true, rmb: true, vendor: true, profit: true, own_profit: true, sell: true, choose_basis: true,
   selling_prices: true, stock: true, transfer: true, manage: true,
 }
 const NO_PERMS: Perms = {
-  landing: false, wholesale: false, rmb: false, vendor: false, profit: false, own_profit: false, sell: false,
+  landing: false, wholesale: false, rmb: false, vendor: false, profit: false, own_profit: false, sell: false, choose_basis: false,
   selling_prices: false, stock: false, transfer: false, manage: false,
 }
 

@@ -33,6 +33,7 @@ interface RolePerms {
   see_selling_prices: boolean
   see_stock: boolean
   can_transfer: boolean
+  can_choose_basis: boolean
 }
 const PERM_ROWS: { key: Exclude<keyof RolePerms, 'role'>; label: string; text: string }[] = [
   { key: 'see_stock', label: 'Stock & where goods are', text: 'Stock screen and stock on Check price' },
@@ -43,6 +44,7 @@ const PERM_ROWS: { key: Exclude<keyof RolePerms, 'role'>; label: string; text: s
   { key: 'see_vendor', label: 'Vendor names', text: '' },
   { key: 'see_profit', label: 'Profit & reports', text: '' },
   { key: 'can_transfer', label: 'Move goods', text: 'Between shops and godowns' },
+  { key: 'can_choose_basis', label: 'Choose landing or wholesale on a sale', text: 'The choice at the end of the Sell page' },
 ]
 
 function Slider({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
@@ -353,7 +355,7 @@ export default function SettingsPage() {
 }
 
 // Shop logins never get these from here: see the profit basis on the Users page.
-const COST_KEYS = ['see_landing', 'see_wholesale', 'see_rmb', 'see_vendor', 'see_profit']
+const COST_KEYS = ['see_landing', 'see_wholesale', 'see_rmb', 'see_vendor', 'see_profit', 'can_choose_basis']
 
 function PermsCard() {
   const toast = useToast()

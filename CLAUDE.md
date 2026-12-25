@@ -252,6 +252,12 @@ All suggestions in the plan were approved by the owner.
     landed rate and %. Sheets with known headings skip the column step. A
     sheet already saved is never sent twice; a file uploaded before shows a warning.
 48. A login that has sales cannot be deleted, only switched off.
+49. **Landing / wholesale choice at the end of a sale** ("Count profit on") for
+    the whole bill, also when changing a sale. Starts on the usual basis (rule
+    43) every time. Owners always; admins only while the switch "Choose landing
+    or wholesale on a sale" in Settings is on; shop logins never. It changes
+    only which profit is counted, never the selling price. One bill holds many
+    items ("Add another item"). (Migration 008, `perm('choose_basis')`.)
 
 ## 1b. Business details and new requirements (now built unless noted)
 
@@ -358,6 +364,7 @@ blocked. Later changes go in new numbered files and are listed here:
 | `supabase/migrations/003_fix_profiles_and_grants.sql` | grants table rights to `authenticated`/`service_role` (new Supabase projects don't do it automatically), creates missing profiles, makes first login the Owner | ✅ run |
 | `supabase/migrations/005_no_vendor_labels.sql` | lot labels say "Stock count" / "Shipment" instead of vendor names | ✅ run (24-12-2026) |
 | `supabase/migrations/006_sales_profit_easy_stock.sql` | `set_product_stock`, `search_lots_for_sale(query, shop)` with stock here/prices/cost, `report_lines`, `report_totals` and `report_grouped` with a profit base | ✅ run (24-12-2026) |
+| `supabase/migrations/008_choose_basis_on_sale.sql` | `can_choose_basis` switch, `p_basis` on `record_sales` / `update_sale_safe` | ✅ run (25-12-2026) |
 | `supabase/migrations/007_shops_search_archive.sql` | profit basis + switches per login, `my_perms()`, `places()`, archive columns and delete/restore functions, `suggest_items` (pg_trgm), `lots_for_sale`, sales with customer phone/payment/note, `my_totals`, reports by user with real profit and wholesale margin | ✅ run (25-12-2026) |
 | `supabase/migrations/004_stock_roles_pricing.sql` | many owners + main owner, `role_permissions` + `perm()`, the 5 places with profit base and quote/final %, shipments (incoming/received, landed rate, wholesale %), stock movements, transfers, `import_file`, `receive_batch`, `record_transfer`, `set_stock`, `stock_list`, `stock_summary`, `price_check`, updated sales/report functions | ✅ run |
 
